@@ -129,7 +129,7 @@ Every finding has a stable `id` and a fixed weight. The score is the sum of weig
 | `wide-scope` | 10–16 | More than 25 files changed |
 | `ci-changed` | 8–14 | CI or workflow files changed (higher when one is deleted) |
 | `sensitive-path` | 12 | Files under `auth/`, `payments/`, `migrations/`, `crypto/`, `.env`, `Dockerfile`, key material |
-| `dependency-added` | 10–16 | New entries in `package.json`, `requirements.txt`, `go.mod`, `Cargo.toml`, `pyproject.toml` |
+| `dependency-added` | 10–16 | New entries in `package.json`, `requirements.txt`, `go.mod`, `Cargo.toml`, `pyproject.toml`, `Gemfile`, `pom.xml` |
 | `debug-leftovers` | 7–12 | Added `console.log`, `debugger`, `fmt.Print`, Python `print(`, and friends in source files |
 | `lockfile-without-manifest` | 7 | Lockfile changed with no manifest change |
 | `binary-changed` | 6 | Binary files in the diff |

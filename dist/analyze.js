@@ -187,6 +187,93 @@ export function addedDependencies(files) {
                         out.push({ file: file.path, name: m[1] });
                 }
             }
+            continue;
+        }
+        if (base === 'gemfile') {
+            for (const raw of lines) {
+                if (!raw.startsWith('+') || raw.startsWith('+++'))
+                    continue;
+                const m = /^\+\s*gem(?:\s*\(\s*|\s+)(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(raw);
+                if (m?.[2])
+                    out.push({ file: file.path, name: m[2] });
+            }
+            continue;
+        }
+        if (base === 'pom.xml') {
+            let inDependency = false;
+            let depMgmtDepth = 0;
+            let pluginDepth = 0;
+            let exclusionDepth = 0;
+            let inComment = false;
+            for (const raw of lines) {
+                if (raw.startsWith('@@')) {
+                    inDependency = false;
+                    depMgmtDepth = 0;
+                    pluginDepth = 0;
+                    exclusionDepth = 0;
+                    inComment = false;
+                    continue;
+                }
+                if (raw.startsWith('+++') || raw.startsWith('---'))
+                    continue;
+                const sign = raw[0] ?? ' ';
+                if (sign === '-')
+                    continue;
+                const body = raw.slice(1);
+                // Strip XML comments so commented-out blocks never report dependencies.
+                let cleaned = '';
+                let pos = 0;
+                while (pos < body.length) {
+                    if (inComment) {
+                        const end = body.indexOf('-->', pos);
+                        if (end === -1) {
+                            pos = body.length;
+                        }
+                        else {
+                            inComment = false;
+                            pos = end + 3;
+                        }
+                    }
+                    else {
+                        const start = body.indexOf('<!--', pos);
+                        if (start === -1) {
+                            cleaned += body.slice(pos);
+                            pos = body.length;
+                        }
+                        else {
+                            cleaned += body.slice(pos, start);
+                            inComment = true;
+                            pos = start + 4;
+                        }
+                    }
+                }
+                if (/<dependencyManagement(?:\s[^>/]*)?>/.test(cleaned))
+                    depMgmtDepth += 1;
+                if (/<plugin(?:\s[^>/]*)?>/.test(cleaned))
+                    pluginDepth += 1;
+                if (/<dependency(?:\s[^>/]*)?>/.test(cleaned))
+                    inDependency = true;
+                if (/<exclusion(?:\s[^>/]*)?>/.test(cleaned))
+                    exclusionDepth += 1;
+                // Explicitly skip <dependencyManagement>, <plugin>, and <exclusion> artifact IDs.
+                if (sign === '+' &&
+                    inDependency &&
+                    depMgmtDepth === 0 &&
+                    pluginDepth === 0 &&
+                    exclusionDepth === 0) {
+                    const m = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(cleaned);
+                    if (m?.[1])
+                        out.push({ file: file.path, name: m[1] });
+                }
+                if (/<\/exclusion>/.test(cleaned))
+                    exclusionDepth = Math.max(0, exclusionDepth - 1);
+                if (/<\/dependency>/.test(cleaned))
+                    inDependency = false;
+                if (/<\/plugin>/.test(cleaned))
+                    pluginDepth = Math.max(0, pluginDepth - 1);
+                if (/<\/dependencyManagement>/.test(cleaned))
+                    depMgmtDepth = Math.max(0, depMgmtDepth - 1);
+            }
         }
     }
     return out;

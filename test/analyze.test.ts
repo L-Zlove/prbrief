@@ -127,6 +127,144 @@ test('new dependencies are extracted from requirements.txt and go.mod', () => {
   assert.deepEqual(addedDependencies(go.files).map((d) => d.name), ['github.com/c/d']);
 });
 
+test('new dependencies are extracted from Gemfile', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/Gemfile b/Gemfile',
+      '--- a/Gemfile',
+      '+++ b/Gemfile',
+      '@@ -1,5 +1,12 @@',
+      ' source "https://rubygems.org"',
+      ' gem "sinatra", "~> 3.0"',
+      '-gem "thin"',
+      '+gem "rails", "~> 7.1"',
+      "+gem 'sidekiq'",
+      '+gem("puma", ">= 5.0")',
+      '+# gem "commented-out"',
+      '+ruby "3.3.0"',
+      '+gemspec',
+      '+gem_group :development',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files).map((d) => d.name), ['rails', 'sidekiq', 'puma']);
+
+  const brief = analyze(diff);
+  const finding = brief.findings.find((f) => f.id === 'dependency-added');
+  assert.ok(finding);
+  assert.match(finding.detail, /rails, sidekiq, puma/);
+});
+
+test('removed Gemfile lines produce no dependency-added finding', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/Gemfile b/Gemfile',
+      '--- a/Gemfile',
+      '+++ b/Gemfile',
+      '@@ -1,2 +1,1 @@',
+      ' source "https://rubygems.org"',
+      '-gem "thin"',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files), []);
+  const brief = analyze(diff);
+  assert.ok(!brief.findings.some((f) => f.id === 'dependency-added'));
+});
+
+test('new dependencies are extracted from pom.xml', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -2,4 +2,5 @@',
+      '   <groupId>com.example</groupId>',
+      '+  <artifactId>my-app</artifactId>',
+      '   <version>1.0.0</version>',
+      '@@ -10,12 +11,34 @@',
+      '   <dependencies>',
+      '     <dependency>',
+      '       <groupId>org.slf4j</groupId>',
+      '       <artifactId>slf4j-api</artifactId>',
+      '-      <version>2.0.9</version>',
+      '+      <version>2.0.12</version>',
+      '     </dependency>',
+      '-    <dependency>',
+      '-      <groupId>junit</groupId>',
+      '-      <artifactId>junit</artifactId>',
+      '-    </dependency>',
+      '+    <dependency>',
+      '+      <groupId>com.google.guava</groupId>',
+      '+      <artifactId>guava</artifactId>',
+      '+      <version>33.0.0-jre</version>',
+      '+      <exclusions>',
+      '+        <exclusion>',
+      '+          <groupId>com.google.code.findbugs</groupId>',
+      '+          <artifactId>jsr305</artifactId>',
+      '+        </exclusion>',
+      '+      </exclusions>',
+      '+    </dependency>',
+      '+    <dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId></dependency>',
+      '+    <!--',
+      '+    <dependency>',
+      '+      <groupId>com.example</groupId>',
+      '+      <artifactId>commented-lib</artifactId>',
+      '+    </dependency>',
+      '+    -->',
+      '   </dependencies>',
+      '@@ -40,3 +62,13 @@',
+      '   <build><plugins>',
+      '     <plugin>',
+      '+      <groupId>org.apache.maven.plugins</groupId>',
+      '+      <artifactId>maven-compiler-plugin</artifactId>',
+      '+      <dependencies>',
+      '+        <dependency>',
+      '+          <groupId>com.example</groupId>',
+      '+          <artifactId>plugin-only-dep</artifactId>',
+      '+        </dependency>',
+      '+      </dependencies>',
+      '     </plugin>',
+      '   </plugins></build>',
+      '@@ -55,2 +87,9 @@',
+      '   <dependencyManagement><dependencies>',
+      '+    <dependency>',
+      '+      <groupId>org.springframework.boot</groupId>',
+      '+      <artifactId>spring-boot-dependencies</artifactId>',
+      '+      <type>pom</type>',
+      '+    </dependency>',
+      '   </dependencies></dependencyManagement>',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    addedDependencies(diff.files).map((d) => d.name),
+    ['guava', 'commons-lang3'],
+  );
+
+  const brief = analyze(diff);
+  const finding = brief.findings.find((f) => f.id === 'dependency-added');
+  assert.ok(finding);
+  assert.match(finding.detail, /guava, commons-lang3/);
+});
+
+test('removed pom.xml dependency blocks produce no dependency-added finding', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -10,6 +10,1 @@',
+      '   <dependencies>',
+      '-    <dependency>',
+      '-      <groupId>junit</groupId>',
+      '-      <artifactId>junit</artifactId>',
+      '-    </dependency>',
+      '   </dependencies>',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files), []);
+  const brief = analyze(diff);
+  assert.ok(!brief.findings.some((f) => f.id === 'dependency-added'));
+});
+
 test('formatting-only changes are informational, not risk', () => {
   const patch = ['@@ -1,2 +1,2 @@', '-  const a = 1;', '-  const b = 2;', '+const a = 1;', '+const b = 2;'].join('\n');
   const brief = analyze(
