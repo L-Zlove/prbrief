@@ -22,4 +22,8 @@ First public release.
 - Zero runtime dependencies; Node 22.6+ standard library only
 - Test suite (34 tests) on `node:test`, CI across Linux and Windows on Node 22 and 24
 
+### Fixed
+
+- `--comment` no longer fails the run when the token is read-only (fork pull requests): it warns, keeps the brief on stdout, and exits with the normal code
+
 [0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0

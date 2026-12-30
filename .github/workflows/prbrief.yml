@@ -14,10 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Dogfooding: prbrief reviews its own pull requests.
-      # Pull requests from forks get a read-only token, so the comment step is
-      # allowed to fail there.
+      # Fork pull requests carry a read-only token; prbrief warns instead of
+      # failing when it cannot comment, so no continue-on-error is needed here.
       - uses: ./
-        continue-on-error: true
         with:
           comment: 'true'
           fail-on: never

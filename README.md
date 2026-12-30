@@ -101,7 +101,9 @@ jobs:
           fail-on: never    # or: low | moderate | elevated | high
 ```
 
-The comment is updated in place on every push instead of piling up. Pull requests from forks receive a read-only token, so set `comment: 'false'` there or let the step be non-blocking.
+The comment is updated in place on every push instead of piling up. `@v1` tracks the latest 0.1.x; pin `@v0.1.0` if you want a frozen version.
+
+Pull requests from forks receive a read-only token. In that case the comment cannot be posted, so `prbrief` prints a warning, still writes the brief to the job log, and exits normally — fork contributions do not turn your workflow red. Set `comment: 'false'` if you would rather not attempt it at all.
 
 | Input | Default | Description |
 | --- | --- | --- |

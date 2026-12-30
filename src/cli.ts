@@ -211,8 +211,22 @@ async function main(argv: string[]): Promise<number> {
   if (args.comment && args.pr) {
     const ref = parsePrRef(args.pr);
     const body = renderMarkdown(brief, { marker: true });
-    const action = await upsertComment(ref, token as string, body, COMMENT_MARKER);
-    process.stderr.write(`${TOOL_NAME}: comment ${action} on ${ref.owner}/${ref.repo}#${ref.number}\n`);
+    try {
+      const action = await upsertComment(ref, token as string, body, COMMENT_MARKER);
+      process.stderr.write(`${TOOL_NAME}: comment ${action} on ${ref.owner}/${ref.repo}#${ref.number}\n`);
+    } catch (error) {
+      // Pull requests from forks get a read-only token: reading the PR works,
+      // writing the comment does not. Warn and keep going so the brief is still
+      // printed and the job does not fail on every external contribution.
+      if (error instanceof GitHubError && (error.status === 403 || error.status === 404)) {
+        process.stderr.write(
+          `${TOOL_NAME}: could not comment on ${ref.owner}/${ref.repo}#${ref.number} (${error.status}); ` +
+            'the brief above is still valid. Fork pull requests need a token with `pull-requests: write`.\n',
+        );
+      } else {
+        throw error;
+      }
+    }
   }
 
   if (args.failOn !== 'never' && RISK_ORDER[brief.risk.level] >= RISK_ORDER[args.failOn]) {
