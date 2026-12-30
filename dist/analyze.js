@@ -190,24 +190,74 @@ export function addedDependencies(files) {
             continue;
         }
         if (base === 'gemfile') {
-            for (const raw of lines) {
-                if (!raw.startsWith('+') || raw.startsWith('+++'))
-                    continue;
-                const m = /^\+\s*gem(?:\s*\(\s*|\s+)(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(raw);
-                if (m?.[2])
-                    out.push({ file: file.path, name: m[2] });
+            const scanGemView = (includeSign) => {
+                const names = [];
+                let inBlockComment = false;
+                let awaitingName = false;
+                for (const raw of lines) {
+                    if (raw.startsWith('@@')) {
+                        inBlockComment = false;
+                        awaitingName = false;
+                        continue;
+                    }
+                    if (raw.startsWith('+++') || raw.startsWith('---'))
+                        continue;
+                    const sign = raw[0] ?? ' ';
+                    if (sign !== ' ' && sign !== includeSign)
+                        continue;
+                    const body = raw.slice(1);
+                    if (inBlockComment) {
+                        if (/^=end(?:\s|$)/.test(body))
+                            inBlockComment = false;
+                        continue;
+                    }
+                    if (/^=begin(?:\s|$)/.test(body)) {
+                        inBlockComment = true;
+                        awaitingName = false;
+                        continue;
+                    }
+                    if (awaitingName) {
+                        const trimmed = body.trim();
+                        if (!trimmed || trimmed.startsWith('#'))
+                            continue;
+                        const m = /^(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(trimmed);
+                        if (m?.[2] && sign === includeSign)
+                            names.push(m[2]);
+                        awaitingName = false;
+                        continue;
+                    }
+                    if (/^\s*gem\s*\(\s*$/.test(body)) {
+                        awaitingName = true;
+                        continue;
+                    }
+                    if (sign === includeSign) {
+                        const m = /^\s*gem(?:\s*\(\s*|\s+)(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(body);
+                        if (m?.[2])
+                            names.push(m[2]);
+                    }
+                }
+                return names;
+            };
+            // Suppress same-name replacements (e.g. version bumps) removed and re-added in the patch.
+            const removedGems = new Set(scanGemView('-'));
+            for (const name of scanGemView('+')) {
+                if (!removedGems.has(name))
+                    out.push({ file: file.path, name });
             }
             continue;
         }
         if (base === 'pom.xml') {
-            let inDependency = false;
+            // Diff-only parser: enclosing <plugin>, <dependencyManagement>, or <!-- openers
+            // that fall outside a hunk cannot be inferred from the patch alone.
+            const XML_TOKEN_RE = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>|<(\/)?(dependencyManagement|plugin|dependency|exclusion)(?:\s[^>]*?)?(\/)?>/g;
+            let dependencyDepth = 0;
             let depMgmtDepth = 0;
             let pluginDepth = 0;
             let exclusionDepth = 0;
             let inComment = false;
             for (const raw of lines) {
                 if (raw.startsWith('@@')) {
-                    inDependency = false;
+                    dependencyDepth = 0;
                     depMgmtDepth = 0;
                     pluginDepth = 0;
                     exclusionDepth = 0;
@@ -247,32 +297,39 @@ export function addedDependencies(files) {
                         }
                     }
                 }
-                if (/<dependencyManagement(?:\s[^>/]*)?>/.test(cleaned))
-                    depMgmtDepth += 1;
-                if (/<plugin(?:\s[^>/]*)?>/.test(cleaned))
-                    pluginDepth += 1;
-                if (/<dependency(?:\s[^>/]*)?>/.test(cleaned))
-                    inDependency = true;
-                if (/<exclusion(?:\s[^>/]*)?>/.test(cleaned))
-                    exclusionDepth += 1;
-                // Explicitly skip <dependencyManagement>, <plugin>, and <exclusion> artifact IDs.
-                if (sign === '+' &&
-                    inDependency &&
-                    depMgmtDepth === 0 &&
-                    pluginDepth === 0 &&
-                    exclusionDepth === 0) {
-                    const m = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/.exec(cleaned);
-                    if (m?.[1])
-                        out.push({ file: file.path, name: m[1] });
+                // Process tags and <artifactId> elements in document order.
+                XML_TOKEN_RE.lastIndex = 0;
+                let tok;
+                while ((tok = XML_TOKEN_RE.exec(cleaned)) !== null) {
+                    const artifact = tok[1];
+                    if (artifact) {
+                        if (sign === '+' &&
+                            dependencyDepth > 0 &&
+                            depMgmtDepth === 0 &&
+                            pluginDepth === 0 &&
+                            exclusionDepth === 0) {
+                            out.push({ file: file.path, name: artifact });
+                        }
+                        continue;
+                    }
+                    const isClose = tok[2] === '/';
+                    const tag = tok[3];
+                    const isSelfClose = tok[4] === '/';
+                    if (isSelfClose)
+                        continue;
+                    if (tag === 'dependencyManagement') {
+                        depMgmtDepth = isClose ? Math.max(0, depMgmtDepth - 1) : depMgmtDepth + 1;
+                    }
+                    else if (tag === 'plugin') {
+                        pluginDepth = isClose ? Math.max(0, pluginDepth - 1) : pluginDepth + 1;
+                    }
+                    else if (tag === 'dependency') {
+                        dependencyDepth = isClose ? Math.max(0, dependencyDepth - 1) : dependencyDepth + 1;
+                    }
+                    else if (tag === 'exclusion') {
+                        exclusionDepth = isClose ? Math.max(0, exclusionDepth - 1) : exclusionDepth + 1;
+                    }
                 }
-                if (/<\/exclusion>/.test(cleaned))
-                    exclusionDepth = Math.max(0, exclusionDepth - 1);
-                if (/<\/dependency>/.test(cleaned))
-                    inDependency = false;
-                if (/<\/plugin>/.test(cleaned))
-                    pluginDepth = Math.max(0, pluginDepth - 1);
-                if (/<\/dependencyManagement>/.test(cleaned))
-                    depMgmtDepth = Math.max(0, depMgmtDepth - 1);
             }
         }
     }
