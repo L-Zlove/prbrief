@@ -20,6 +20,6 @@ First public release.
 - `--comment` to post or update a single sticky comment per pull request
 - Composite GitHub Action (`action.yml`) and dogfooding workflow
 - Zero runtime dependencies; Node 22.6+ standard library only
-- Test suite (34 tests) on `node:test`, CI across Linux, Windows, and macOS on Node 22 and 24
+- Test suite (34 tests) on `node:test`, CI across Linux and Windows on Node 22 and 24
 
 [0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0
