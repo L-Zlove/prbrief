@@ -12,7 +12,7 @@ jobs:
   brief:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Dogfooding: prbrief reviews its own pull requests.
       # Pull requests from forks get a read-only token, so the comment step is
       # allowed to fail there.
