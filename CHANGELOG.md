@@ -13,7 +13,7 @@ First public release.
 - `prbrief` CLI with five input modes: `--pr`, `--diff`, `--base`/`--head`, `--staged`, and working tree
 - Unified diff parser tolerant of git, `gh`, and plain diffs
 - Path classifier: source, test, docs, config, CI, lockfile, generated, assets
-- 18 deterministic rules with published weights, from `possible-secret` (30) to `formatting-only` (0)
+- 19 deterministic findings across 17 rules, from `possible-secret` (30) to `formatting-only` (0)
 - Risk score (0–100) with four levels: low, moderate, elevated, high
 - Markdown and JSON output, plus generated review checklist
 - `--fail-on` for CI gating and `--github-output` for GitHub Actions outputs
