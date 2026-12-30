@@ -1,6 +1,6 @@
-import { addedLines } from "./parse.js";
-import { basename, classify, extension, isManifest } from "./classify.js";
-import { TOOL_NAME, VERSION } from "./version.js";
+import { addedLines } from './parse.js';
+import { basename, classify, extension, isManifest } from './classify.js';
+import { TOOL_NAME, VERSION } from './version.js';
 const CATEGORY_ORDER = [
     'source',
     'test',

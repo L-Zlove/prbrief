@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { analyze } from "./analyze.js";
-import { parseUnifiedDiff } from "./parse.js";
-import { renderJson, renderMarkdown, COMMENT_MARKER } from "./render.js";
-import { GitError, gitDiff } from "./git.js";
-import { GitHubError, fetchPullRequest, parsePrRef, upsertComment } from "./github.js";
-import { TOOL_NAME, VERSION } from "./version.js";
+import { analyze } from './analyze.js';
+import { parseUnifiedDiff } from './parse.js';
+import { renderJson, renderMarkdown, COMMENT_MARKER } from './render.js';
+import { GitError, gitDiff } from './git.js';
+import { GitHubError, fetchPullRequest, parsePrRef, upsertComment } from './github.js';
+import { TOOL_NAME, VERSION } from './version.js';
 const RISK_ORDER = { low: 0, moderate: 1, elevated: 2, high: 3 };
 const USAGE = `${TOOL_NAME} v${VERSION} — deterministic review briefs for pull requests
 

@@ -1,4 +1,4 @@
-import { VERSION } from "./version.js";
+import { VERSION } from './version.js';
 export class GitHubError extends Error {
     status;
     constructor(message, status) {
