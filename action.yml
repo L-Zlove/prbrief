@@ -1,0 +1,52 @@
+name: prbrief
+description: Post a deterministic review brief (risk score, findings, checklist) on a pull request.
+author: prbrief contributors
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  token:
+    description: GitHub token used to read the pull request and post the comment.
+    required: false
+    default: ${{ github.token }}
+  comment:
+    description: Post or update the brief as a sticky comment on the pull request.
+    required: false
+    default: 'true'
+  fail-on:
+    description: Fail the step when risk is at least this level (low, moderate, elevated, high, never).
+    required: false
+    default: 'never'
+
+outputs:
+  risk-level:
+    description: Risk level of the pull request (low, moderate, elevated, high).
+    value: ${{ steps.brief.outputs.risk-level }}
+  risk-score:
+    description: Numeric risk score between 0 and 100.
+    value: ${{ steps.brief.outputs.risk-score }}
+  findings-count:
+    description: Number of findings in the brief.
+    value: ${{ steps.brief.outputs.findings-count }}
+
+runs:
+  using: composite
+  steps:
+    - id: brief
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        args=(--pr "${GITHUB_REPOSITORY}#${PR_NUMBER}" --github-output)
+        if [ "${INPUT_COMMENT}" = "true" ]; then
+          args+=(--comment)
+        fi
+        if [ "${INPUT_FAIL_ON}" != "never" ] && [ -n "${INPUT_FAIL_ON}" ]; then
+          args+=(--fail-on "${INPUT_FAIL_ON}")
+        fi
+        node "${GITHUB_ACTION_PATH}/dist/cli.js" "${args[@]}"

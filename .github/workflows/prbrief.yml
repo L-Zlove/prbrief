@@ -1,0 +1,23 @@
+name: prbrief
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  brief:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Dogfooding: prbrief reviews its own pull requests.
+      # Pull requests from forks get a read-only token, so the comment step is
+      # allowed to fail there.
+      - uses: ./
+        continue-on-error: true
+        with:
+          comment: 'true'
+          fail-on: never

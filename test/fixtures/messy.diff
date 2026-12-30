@@ -1,0 +1,79 @@
+diff --git a/src/auth/session.ts b/src/auth/session.ts
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/auth/session.ts
++++ b/src/auth/session.ts
+@@ -8,6 +8,10 @@ export function createSession(user: User) {
+   const token = sign(user.id);
++  console.log('debug session', token);
++  const apiKey = "sk-live-9f8e7d6c5b4a3210fedcba9876543210";
++  const retries = 3;
+   return { token };
+ }
+diff --git a/src/payments/charge.ts b/src/payments/charge.ts
+new file mode 100644
+index 0000000..b2c3d4e
+--- /dev/null
++++ b/src/payments/charge.ts
+@@ -0,0 +1,18 @@
++export interface Charge {
++  amount: number;
++  currency: string;
++}
++
++export function chargeCard(card: Charge): boolean {
++  // TODO: retry on transient failures
++  if (card.amount <= 0) return false;
++  // const legacy = chargeCard(card);
++  // return legacy;
++  // if (!legacy) { throw new Error('charge failed'); }
++  return true;
++}
+diff --git a/tests/session.test.ts b/tests/session.test.ts
+deleted file mode 100644
+index 7c8d9e0..0000000
+--- a/tests/session.test.ts
++++ /dev/null
+@@ -1,9 +0,0 @@
+-import { createSession } from '../src/auth/session';
+-
+-test('creates a session', () => {
+-  const session = createSession({ id: 'u1' });
+-  expect(session.token).toBeTruthy();
+-});
+diff --git a/package.json b/package.json
+index 1111111..2222222 100644
+--- a/package.json
++++ b/package.json
+@@ -12,6 +12,7 @@
+   "dependencies": {
+     "express": "^4.18.0",
++    "left-pad": "^1.3.0",
++    "node-fetch": "^3.3.2",
+     "zod": "^3.22.0"
+   },
+diff --git a/package-lock.json b/package-lock.json
+index 3333333..4444444 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,5 +1,9 @@
+ {
+   "name": "demo",
++  "dependencies": {
++    "left-pad": "^1.3.0"
++  },
+   "lockfileVersion": 3
+ }
+diff --git a/assets/logo.png b/assets/logo.png
+index 5555555..6666666 100644
+Binary files a/assets/logo.png and b/assets/logo.png differ
+diff --git a/src/old-name.ts b/src/new-name.ts
+similarity index 96%
+rename from src/old-name.ts
+rename to src/new-name.ts
+index 7777777..8888888 100644
+--- a/src/old-name.ts
++++ b/src/new-name.ts
+@@ -1,4 +1,4 @@
+-export const NAME = 'old';
++export const NAME = 'new';
+ export const VERSION = 1;

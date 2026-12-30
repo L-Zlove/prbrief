@@ -1,0 +1,10 @@
+import type { Category } from './types.ts';
+export declare function basename(path: string): string;
+export declare function dirname(path: string): string;
+export declare function extension(path: string): string;
+export declare function isLockfile(path: string): boolean;
+export declare function isManifest(path: string): boolean;
+export declare function isTestFile(path: string): boolean;
+export declare function isCiFile(path: string): boolean;
+export declare function isGenerated(path: string): boolean;
+export declare function classify(path: string): Category;

@@ -1,0 +1,73 @@
+export type FileStatus = 'added' | 'modified' | 'deleted' | 'renamed' | 'copied';
+export interface FileChange {
+    /** Repository-relative path after the change. */
+    path: string;
+    status: FileStatus;
+    /** Previous path when `status` is `renamed` or `copied`. */
+    oldPath?: string;
+    additions: number;
+    deletions: number;
+    binary: boolean;
+    /** Unified diff hunks for this file, when the source provided them. */
+    patch?: string;
+}
+export interface Diff {
+    files: FileChange[];
+    additions: number;
+    deletions: number;
+}
+export type Severity = 'info' | 'low' | 'medium' | 'high';
+export interface Finding {
+    /** Stable identifier, safe to filter on in CI or JSON consumers. */
+    id: string;
+    severity: Severity;
+    title: string;
+    detail: string;
+    /** Files that triggered the finding, when the rule is file-scoped. */
+    files?: string[];
+    /** Risk points this finding contributes (0 for informational findings). */
+    weight: number;
+}
+export interface PrMeta {
+    title?: string;
+    body?: string;
+    author?: string;
+    url?: string;
+    number?: number;
+    repository?: string;
+    baseRef?: string;
+    headRef?: string;
+    commits?: number;
+}
+export type Category = 'source' | 'test' | 'docs' | 'ci' | 'config' | 'lockfile' | 'generated' | 'assets' | 'other';
+export interface CategoryStat {
+    category: Category;
+    files: number;
+    additions: number;
+    deletions: number;
+}
+export type RiskLevel = 'low' | 'moderate' | 'elevated' | 'high';
+export interface Brief {
+    schemaVersion: 1;
+    generatedBy: string;
+    meta: PrMeta;
+    stats: {
+        files: number;
+        additions: number;
+        deletions: number;
+        churn: number;
+    };
+    breakdown: CategoryStat[];
+    risk: {
+        score: number;
+        level: RiskLevel;
+    };
+    findings: Finding[];
+    checklist: string[];
+}
+export interface AnalyzeOptions {
+    /** Cap on findings kept in the brief, highest weight first. Default: 12. */
+    maxFindings?: number;
+    /** Tool version string stamped into the brief. */
+    version?: string;
+}

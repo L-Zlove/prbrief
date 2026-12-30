@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-30
+
+First public release.
+
+### Added
+
+- `prbrief` CLI with five input modes: `--pr`, `--diff`, `--base`/`--head`, `--staged`, and working tree
+- Unified diff parser tolerant of git, `gh`, and plain diffs
+- Path classifier: source, test, docs, config, CI, lockfile, generated, assets
+- 18 deterministic rules with published weights, from `possible-secret` (30) to `formatting-only` (0)
+- Risk score (0–100) with four levels: low, moderate, elevated, high
+- Markdown and JSON output, plus generated review checklist
+- `--fail-on` for CI gating and `--github-output` for GitHub Actions outputs
+- `--comment` to post or update a single sticky comment per pull request
+- Composite GitHub Action (`action.yml`) and dogfooding workflow
+- Zero runtime dependencies; Node 22.6+ standard library only
+- Test suite (34 tests) on `node:test`, CI across Linux, Windows, and macOS on Node 22 and 24
+
+[0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0

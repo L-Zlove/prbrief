@@ -1,0 +1,46 @@
+name: Bug report
+description: Something prbrief reported that it should not have — or missed something it should have.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. A minimal diff that reproduces the problem is the fastest way to a fix.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did prbrief report, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The diff or command that triggers it.
+      render: shell
+      placeholder: |
+        prbrief --diff repro.diff --format json
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: prbrief version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version and OS
+      placeholder: "Node 22.11.0, Windows 11"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed any secrets or private code from the reproduction.
+          required: true
