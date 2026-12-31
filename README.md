@@ -48,7 +48,7 @@ gh pr diff 42 | npx github:L-Zlove/prbrief --diff -
 Install once (tarball attached to the [latest release](https://github.com/L-Zlove/prbrief/releases/latest)) to get the short form:
 
 ```bash
-npm install -g https://github.com/L-Zlove/prbrief/releases/download/v0.2.0/prbrief-0.2.0.tgz
+npm install -g https://github.com/L-Zlove/prbrief/releases/download/v0.3.0/prbrief-0.3.0.tgz
 prbrief --pr owner/repo#42
 ```
 
@@ -109,7 +109,7 @@ jobs:
           fail-on: never    # or: low | moderate | elevated | high
 ```
 
-The comment is updated in place on every push instead of piling up. `@v1` tracks the latest release; pin `@v0.2.0` if you want a frozen version.
+The comment is updated in place on every push instead of piling up. `@v1` tracks the latest release; pin `@v0.3.0` if you want a frozen version.
 
 Pull requests from forks receive a read-only token. In that case the comment cannot be posted, so `prbrief` prints a warning, still writes the brief to the job log, and exits normally — fork contributions do not turn your workflow red. Set `comment: 'false'` if you would rather not attempt it at all.
 

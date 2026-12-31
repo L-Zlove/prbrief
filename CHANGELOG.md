@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - `.prbriefrc.json` and `--config` support disabling rules, overriding weights and setting the failure threshold. JSON briefs record the effective settings (#3)
@@ -40,6 +42,7 @@ First public release.
 
 - `--comment` no longer fails the run when the token is read-only (fork pull requests): it warns, keeps the brief on stdout, and exits with the normal code
 
-[Unreleased]: https://github.com/L-Zlove/prbrief/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/L-Zlove/prbrief/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.3.0
 [0.2.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.2.0
 [0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0

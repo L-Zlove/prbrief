@@ -1,6 +1,6 @@
 {
   "name": "prbrief",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Deterministic pull request review briefs for maintainers: risk score, change breakdown, findings, and a review checklist — no API keys, no LLM.",
   "license": "MIT",
   "type": "module",
