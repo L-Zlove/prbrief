@@ -44,6 +44,13 @@ npx prbrief --staged
 gh pr diff 42 | npx prbrief --diff -
 ```
 
+No npm registry access? Install the tarball attached to the [latest release](https://github.com/L-Zlove/prbrief/releases/latest), or run it straight from GitHub:
+
+```bash
+npm install https://github.com/L-Zlove/prbrief/releases/download/v0.1.0/prbrief-0.1.0.tgz
+npx github:L-Zlove/prbrief --pr owner/repo#42
+```
+
 ## What you get
 
 ```markdown
