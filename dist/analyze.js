@@ -38,11 +38,11 @@ function severityFor(weight) {
         return 'low';
     return 'info';
 }
-function makeFinding(id, weight, title, detail, files) {
+function makeFinding({ id, weight }, reason, title, detail, files) {
     const finding = { id, severity: severityFor(weight), title, detail, weight };
     if (files && files.length > 0)
         finding.files = files;
-    return finding;
+    return { id, weight, reason, finding };
 }
 function listPaths(files, limit = 5) {
     return files.slice(0, limit).map((f) => f.path);
@@ -54,66 +54,85 @@ function plural(n, one, many = `${one}s`) {
 function ruleMissingTests(ctx) {
     // A deleted test file does not count as coverage.
     const liveTests = ctx.testFiles.filter((f) => f.status !== 'deleted');
-    if (ctx.sourceFiles.length === 0 || liveTests.length > 0)
-        return [];
     const sourceChurn = ctx.sourceFiles.reduce((s, f) => s + f.additions + f.deletions, 0);
-    const weight = sourceChurn >= 80 ? 26 : sourceChurn >= 20 ? 18 : 10;
+    const rule = { id: 'missing-tests', weight: sourceChurn >= 80 ? 26 : sourceChurn >= 20 ? 18 : 10 };
+    if (ctx.sourceFiles.length === 0)
+        return [{ ...rule, reason: 'No source files changed.' }];
+    if (liveTests.length > 0)
+        return [{ ...rule, reason: 'Tests were added or updated.' }];
     return [
-        makeFinding('missing-tests', weight, 'Source changed without test changes', `${plural(ctx.sourceFiles.length, 'source file')} changed (${sourceChurn} lines) and no test file was added or updated. Ask for tests, or confirm why none are needed.`, listPaths(ctx.sourceFiles)),
+        makeFinding(rule, `${plural(ctx.sourceFiles.length, 'source file')} changed (${sourceChurn} lines), no tests added or updated.`, 'Source changed without test changes', `${plural(ctx.sourceFiles.length, 'source file')} changed (${sourceChurn} lines) and no test file was added or updated. Ask for tests, or confirm why none are needed.`, listPaths(ctx.sourceFiles)),
     ];
 }
 function ruleTestsDeleted(ctx) {
+    const deletion = { id: 'tests-deleted', weight: 28 };
+    const shrinkage = { id: 'tests-shrunk', weight: 16 };
     const deleted = ctx.testFiles.filter((f) => f.status === 'deleted');
     if (deleted.length > 0) {
         return [
-            makeFinding('tests-deleted', 28, 'Test files deleted', `${plural(deleted.length, 'test file')} removed. Deletions in tests are the easiest place to hide a regression.`, deleted.map((f) => f.path)),
+            makeFinding(deletion, `${plural(deleted.length, 'test file')} deleted.`, 'Test files deleted', `${plural(deleted.length, 'test file')} removed. Deletions in tests are the easiest place to hide a regression.`, deleted.map((f) => f.path)),
+            { ...shrinkage, reason: 'Test deletions take precedence over shrinking tests.' },
         ];
     }
+    const noDeletion = { ...deletion, reason: 'No test files were deleted.' };
     const shrunk = ctx.testFiles.filter((f) => f.deletions >= 10 && f.deletions > f.additions * 2);
     if (shrunk.length > 0) {
         return [
-            makeFinding('tests-shrunk', 16, 'Tests shrank substantially', `${plural(shrunk.length, 'test file')} lost far more lines than they gained. Check whether assertions were removed to make the change pass.`, shrunk.map((f) => f.path)),
+            noDeletion,
+            makeFinding(shrinkage, `${plural(shrunk.length, 'test file')} lost over twice as many lines as added.`, 'Tests shrank substantially', `${plural(shrunk.length, 'test file')} lost far more lines than they gained. Check whether assertions were removed to make the change pass.`, shrunk.map((f) => f.path)),
         ];
     }
-    return [];
+    return [
+        noDeletion,
+        { ...shrinkage, reason: 'No test file lost at least 10 lines and more than twice its additions.' },
+    ];
 }
 function ruleSize(ctx) {
     const churn = ctx.churn;
+    const rule = { id: 'large-diff', weight: churn <= 200 ? 4 : churn <= 500 ? 9 : churn <= 1200 ? 15 : 21 };
     if (churn <= 60)
-        return [];
-    const weight = churn <= 200 ? 4 : churn <= 500 ? 9 : churn <= 1200 ? 15 : 21;
+        return [{ ...rule, reason: `${plural(churn, 'changed line')} (60 or fewer).` }];
     return [
-        makeFinding('large-diff', weight, 'Large diff', `${churn} changed lines (+${ctx.diff.additions}/-${ctx.diff.deletions}) across ${plural(ctx.diff.files.length, 'file')}. Larger diffs get less careful review per line.`),
+        makeFinding(rule, `${churn} changed lines.`, 'Large diff', `${churn} changed lines (+${ctx.diff.additions}/-${ctx.diff.deletions}) across ${plural(ctx.diff.files.length, 'file')}. Larger diffs get less careful review per line.`),
     ];
 }
 function ruleWideScope(ctx) {
     const n = ctx.files.length;
+    const rule = { id: 'wide-scope', weight: n > 60 ? 16 : 10 };
     if (n <= 25)
-        return [];
-    const weight = n > 60 ? 16 : 10;
+        return [{ ...rule, reason: `${plural(n, 'file')} changed (25 or fewer).` }];
     return [
-        makeFinding('wide-scope', weight, 'Very broad change', `${n} files changed. Broad PRs are harder to reason about and more likely to conflict with other work.`),
+        makeFinding(rule, `${n} files changed.`, 'Very broad change', `${n} files changed. Broad PRs are harder to reason about and more likely to conflict with other work.`),
     ];
 }
 function ruleSingleFileHeavy(ctx) {
     const heavy = ctx.files.filter((f) => f.additions + f.deletions > 700);
-    if (heavy.length === 0)
-        return [];
-    const worst = heavy.reduce((a, b) => (a.additions + a.deletions >= b.additions + b.deletions ? a : b));
-    const weight = worst.additions + worst.deletions > 1500 ? 18 : 12;
+    const worst = heavy.reduce((a, b) => (a && a.additions + a.deletions >= b.additions + b.deletions ? a : b), undefined);
+    const lines = worst ? worst.additions + worst.deletions : 0;
+    const rule = { id: 'single-file-heavy', weight: lines > 1500 ? 18 : 12 };
+    if (!worst)
+        return [{ ...rule, reason: 'No file changed by more than 700 lines.' }];
     return [
-        makeFinding('single-file-heavy', weight, 'One file carries most of the change', `${worst.path} changed by ${worst.additions + worst.deletions} lines. Ask whether it should be split or generated.`, heavy.map((f) => f.path)),
+        makeFinding(rule, `${lines} changed lines in one file.`, 'One file carries most of the change', `${worst.path} changed by ${lines} lines. Ask whether it should be split or generated.`, heavy.map((f) => f.path)),
     ];
 }
 function ruleLockfile(ctx) {
     const lock = ctx.files.filter((f) => ctx.category.get(f.path) === 'lockfile');
     const manifests = ctx.files.filter((f) => isManifest(f.path));
+    const lockOnly = { id: 'lockfile-without-manifest', weight: 7 };
+    const manifestOnly = { id: 'manifest-without-lockfile', weight: 5 };
     const findings = [];
     if (lock.length > 0 && manifests.length === 0) {
-        findings.push(makeFinding('lockfile-without-manifest', 7, 'Lockfile changed without a manifest change', 'A lockfile moved on its own. That usually means a dependency bump or a resolution shift — ask why.', lock.map((f) => f.path)));
+        findings.push(makeFinding(lockOnly, `${plural(lock.length, 'lockfile')} changed without a manifest.`, 'Lockfile changed without a manifest change', 'A lockfile moved on its own. That usually means a dependency bump or a resolution shift — ask why.', lock.map((f) => f.path)));
+    }
+    else {
+        findings.push({ ...lockOnly, reason: lock.length ? 'A manifest also changed.' : 'No lockfile changed.' });
     }
     if (manifests.length > 0 && lock.length === 0) {
-        findings.push(makeFinding('manifest-without-lockfile', 5, 'Manifest changed without a lockfile update', 'If this repository commits a lockfile, it should normally move together with the manifest.', manifests.map((f) => f.path)));
+        findings.push(makeFinding(manifestOnly, `${plural(manifests.length, 'manifest')} changed without a lockfile.`, 'Manifest changed without a lockfile update', 'If this repository commits a lockfile, it should normally move together with the manifest.', manifests.map((f) => f.path)));
+    }
+    else {
+        findings.push({ ...manifestOnly, reason: manifests.length ? 'A lockfile also changed.' : 'No manifest changed.' });
     }
     return findings;
 }
@@ -337,12 +356,12 @@ export function addedDependencies(files) {
 }
 function ruleDependencies(ctx) {
     const deps = addedDependencies(ctx.files);
-    if (deps.length === 0)
-        return [];
     const unique = [...new Set(deps.map((d) => d.name))];
-    const weight = Math.min(16, 10 + Math.max(0, unique.length - 2) * 2);
+    const rule = { id: 'dependency-added', weight: Math.min(16, 10 + Math.max(0, unique.length - 2) * 2) };
+    if (deps.length === 0)
+        return [{ ...rule, reason: 'No new dependencies found in supported manifests.' }];
     return [
-        makeFinding('dependency-added', weight, 'New dependencies added', `${plural(unique.length, 'dependency', 'dependencies')} added: ${unique.slice(0, 8).join(', ')}${unique.length > 8 ? ', …' : ''}. Each one is new supply-chain surface.`, [...new Set(deps.map((d) => d.file))]),
+        makeFinding(rule, `${plural(unique.length, 'dependency', 'dependencies')} added.`, 'New dependencies added', `${plural(unique.length, 'dependency', 'dependencies')} added: ${unique.slice(0, 8).join(', ')}${unique.length > 8 ? ', …' : ''}. Each one is new supply-chain surface.`, [...new Set(deps.map((d) => d.file))]),
     ];
 }
 function ruleSecrets(ctx) {
@@ -361,12 +380,13 @@ function ruleSecrets(ctx) {
             }
         }
     }
+    const rule = { id: 'possible-secret', weight: 30 };
     if (hits.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No added line matched a non-placeholder secret pattern.' }];
     const files = [...new Set(hits.map((h) => h.file))];
     const labels = [...new Set(hits.map((h) => h.label))];
     return [
-        makeFinding('possible-secret', 30, 'Possible secret committed', `Added lines look like a ${labels.join(' / ')}. Block the merge until it is removed — and rotate the value if it was ever real.`, files),
+        makeFinding(rule, files.slice(0, 3).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : ''), 'Possible secret committed', `Added lines look like a ${labels.join(' / ')}. Block the merge until it is removed — and rotate the value if it was ever real.`, files),
     ];
 }
 function ruleDebugLeftovers(ctx) {
@@ -386,11 +406,11 @@ function ruleDebugLeftovers(ctx) {
             }
         }
     }
+    const rule = { id: 'debug-leftovers', weight: hits.length >= 4 ? 12 : 7 };
     if (hits.length === 0)
-        return [];
-    const weight = hits.length >= 4 ? 12 : 7;
+        return [{ ...rule, reason: 'No debug output found in added source lines.' }];
     return [
-        makeFinding('debug-leftovers', weight, 'Debug statements left in', `Added debug output in ${plural(hits.length, 'source file')}. Fine for a draft, not for main.`, hits.map((f) => f.path)),
+        makeFinding(rule, `Debug output added in ${plural(hits.length, 'source file')}.`, 'Debug statements left in', `Added debug output in ${plural(hits.length, 'source file')}. Fine for a draft, not for main.`, hits.map((f) => f.path)),
     ];
 }
 function ruleTodos(ctx) {
@@ -407,55 +427,59 @@ function ruleTodos(ctx) {
             }
         }
     }
+    const rule = { id: 'todo-added', weight: count >= 3 ? 5 : 0 };
     if (count === 0)
-        return [];
-    const weight = count >= 3 ? 5 : 0;
+        return [{ ...rule, reason: 'No new TODO markers outside documentation.' }];
     return [
-        makeFinding('todo-added', weight, 'New TODOs or FIXMEs', `${plural(count, 'marker')} added without a linked issue. Fine if tracked, easy to forget if not.`, files),
+        makeFinding(rule, `${plural(count, 'marker')} added outside documentation.`, 'New TODOs or FIXMEs', `${plural(count, 'marker')} added without a linked issue. Fine if tracked, easy to forget if not.`, files),
     ];
 }
 function ruleBinary(ctx) {
     const bins = ctx.files.filter((f) => f.binary);
+    const rule = { id: 'binary-changed', weight: 6 };
     if (bins.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No binary files changed.' }];
     return [
-        makeFinding('binary-changed', 6, 'Binary files changed', `${plural(bins.length, 'binary file')} changed and cannot be reviewed as text.`, bins.map((f) => f.path)),
+        makeFinding(rule, `${plural(bins.length, 'binary file')} changed.`, 'Binary files changed', `${plural(bins.length, 'binary file')} changed and cannot be reviewed as text.`, bins.map((f) => f.path)),
     ];
 }
 function ruleGenerated(ctx) {
     const gen = ctx.files.filter((f) => ctx.category.get(f.path) === 'generated');
+    const rule = { id: 'generated-committed', weight: 5 };
     if (gen.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No generated files changed.' }];
     return [
-        makeFinding('generated-committed', 5, 'Generated artifacts in the diff', `${plural(gen.length, 'generated file')} changed. Confirm they were rebuilt from source, not hand-edited.`, gen.map((f) => f.path)),
+        makeFinding(rule, `${plural(gen.length, 'generated file')} changed.`, 'Generated artifacts in the diff', `${plural(gen.length, 'generated file')} changed. Confirm they were rebuilt from source, not hand-edited.`, gen.map((f) => f.path)),
     ];
 }
 function ruleCi(ctx) {
     const ci = ctx.files.filter((f) => ctx.category.get(f.path) === 'ci');
-    if (ci.length === 0)
-        return [];
     const deleted = ci.filter((f) => f.status === 'deleted');
-    const weight = deleted.length > 0 ? 14 : 8;
+    const rule = { id: 'ci-changed', weight: deleted.length > 0 ? 14 : 8 };
+    if (ci.length === 0)
+        return [{ ...rule, reason: 'No CI or workflow files changed.' }];
     return [
-        makeFinding('ci-changed', weight, deleted.length > 0 ? 'CI configuration deleted' : 'CI or workflow changes', 'Workflow files run with repository credentials. Read permission and secret-handling changes closely.', ci.map((f) => f.path)),
+        makeFinding(rule, deleted.length ? `${plural(deleted.length, 'CI file')} deleted.` : `${plural(ci.length, 'CI file')} changed.`, deleted.length > 0 ? 'CI configuration deleted' : 'CI or workflow changes', 'Workflow files run with repository credentials. Read permission and secret-handling changes closely.', ci.map((f) => f.path)),
     ];
 }
 function ruleCriticalPaths(ctx) {
     const hits = ctx.files.filter((f) => CRITICAL_PATH_RE.test(f.path) || CRITICAL_BASENAME_RE.test(f.path));
+    const rule = { id: 'sensitive-path', weight: 12 };
     if (hits.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No changed path matched a critical pattern.' }];
     return [
-        makeFinding('sensitive-path', 12, 'Touches security- or money-adjacent paths', 'Files under auth, payments, migrations, or secret material deserve a second reviewer.', hits.map((f) => f.path)),
+        makeFinding(rule, `${plural(hits.length, 'changed path')} matched a critical pattern.`, 'Touches security- or money-adjacent paths', 'Files under auth, payments, migrations, or secret material deserve a second reviewer.', hits.map((f) => f.path)),
     ];
 }
 function ruleDescription(ctx) {
+    const rule = { id: 'thin-description', weight: 6 };
     if (ctx.meta.title === undefined)
-        return [];
+        return [{ ...rule, reason: 'No PR metadata available.' }];
     const body = (ctx.meta.body ?? '').trim();
     if (body.length >= 40)
-        return [];
+        return [{ ...rule, reason: 'PR description has at least 40 characters.' }];
     return [
-        makeFinding('thin-description', 6, 'PR description is empty or too short', 'Without a stated intent, the reviewer has to reverse-engineer the goal from the diff.'),
+        makeFinding(rule, `PR description has ${plural(body.length, 'character')} (under 40).`, 'PR description is empty or too short', 'Without a stated intent, the reviewer has to reverse-engineer the goal from the diff.'),
     ];
 }
 function ruleFormattingOnly(ctx) {
@@ -480,10 +504,11 @@ function ruleFormattingOnly(ctx) {
         if (added.every((line, i) => line === removed[i]))
             formatting.push(file.path);
     }
+    const rule = { id: 'formatting-only', weight: 0 };
     if (formatting.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No changes limited to formatting were found.' }];
     return [
-        makeFinding('formatting-only', 0, 'Formatting-only changes', `${plural(formatting.length, 'file')} changed only whitespace or formatting. Review with "hide whitespace" on.`, formatting),
+        makeFinding(rule, `${plural(formatting.length, 'file')} changed only in formatting.`, 'Formatting-only changes', `${plural(formatting.length, 'file')} changed only whitespace or formatting. Review with "hide whitespace" on.`, formatting),
     ];
 }
 function ruleCommentedCode(ctx) {
@@ -504,10 +529,11 @@ function ruleCommentedCode(ctx) {
         if (count >= 4)
             hits.push(file.path);
     }
+    const rule = { id: 'commented-code', weight: 4 };
     if (hits.length === 0)
-        return [];
+        return [{ ...rule, reason: 'No source file added four or more code-like comment lines.' }];
     return [
-        makeFinding('commented-code', 4, 'Commented-out code added', 'Dead code left behind as comments. Version control already remembers it.', hits),
+        makeFinding(rule, `${plural(hits.length, 'source file')} added at least four code-like comment lines.`, 'Commented-out code added', 'Dead code left behind as comments. Version control already remembers it.', hits),
     ];
 }
 const RULES = [
@@ -613,15 +639,16 @@ export function analyze(diff, meta = {}, options = {}) {
         churn,
     };
     const all = [];
+    const explain = options.explain ? [] : undefined;
     for (const rule of RULES) {
-        for (const finding of rule(ctx)) {
-            // Rules that emit zero-weight findings are informational by construction.
-            if (finding.weight === 0)
-                finding.severity = 'info';
-            all.push(finding);
+        for (const { id, weight, reason, finding } of rule(ctx)) {
+            if (finding)
+                all.push(finding);
+            explain?.push({ id, triggered: !!finding, weight, points: finding ? weight : 0, reason });
         }
     }
     all.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
+    explain?.sort((a, b) => Number(b.triggered) - Number(a.triggered) || b.points - a.points || a.id.localeCompare(b.id));
     const score = Math.max(0, Math.min(100, all.reduce((sum, f) => sum + f.weight, 0)));
     const maxFindings = options.maxFindings ?? 12;
     const findings = all.slice(0, maxFindings);
@@ -638,6 +665,7 @@ export function analyze(diff, meta = {}, options = {}) {
         breakdown: buildBreakdown(ctx),
         risk: { score, level: riskLevel(score) },
         findings,
+        ...(explain && { explain }),
         checklist: buildChecklist(ctx, all),
     };
 }

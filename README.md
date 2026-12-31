@@ -123,7 +123,11 @@ Pull requests from forks receive a read-only token. In that case the comment can
 
 ## Rules
 
-Every finding has a stable `id` and a fixed weight. The score is the sum of weights, clamped to 100. Thresholds: `<20` low, `<45` moderate, `<70` elevated, otherwise high.
+Every finding has a stable `id`. Some weights scale with the diff. The score is the sum of triggered weights, capped at 100. Scores below 20 are low, 20–44 moderate, 45–69 elevated, and 70 or more high.
+
+Run `prbrief --staged --explain` to see the **Score breakdown** table. It lists every rule, including those beyond the findings limit. Each row shows the weight for this diff, the points contributed before the cap, and why the rule triggered or was skipped. Skipped rules contribute zero points. Informational findings also contribute zero, with a status of **Triggered**.
+
+`prbrief --staged --explain --format json` adds an `explain` array with `id`, `triggered`, `weight`, `points`, and `reason` for each rule. The final score and level remain in `risk`.
 
 | id | Weight | Triggers when |
 | --- | ---: | --- |
@@ -163,6 +167,7 @@ Input (default: working tree diff of the current repo)
 
 Output
   --format <fmt>      markdown (default) or json
+  --explain           Show each rule's weight, points and reason
   --output <file>     Also write the brief to a file
   --fail-on <level>   Exit 1 when risk is at least: low | moderate | elevated | high
   --comment           Post/update the sticky comment (needs --pr and a token)
@@ -210,7 +215,6 @@ console.log(renderMarkdown(brief));
 - [ ] More ecosystems: `Gemfile`, `pom.xml`, `build.gradle`, `pubspec.yaml`
 - [ ] Baseline comparison: show what changed in risk since the last push
 - [ ] Localization (zh-CN first)
-- [ ] Optional `--explain` mode printing the rule table with per-rule points
 
 ## Contributing
 

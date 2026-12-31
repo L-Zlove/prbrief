@@ -17,6 +17,7 @@ interface Args {
   head?: string;
   staged: boolean;
   format: Format;
+  explain: boolean;
   output?: string;
   failOn: RiskLevel | 'never';
   comment: boolean;
@@ -41,6 +42,7 @@ Input (pick one; defaults to the working tree diff of the current git repo)
 
 Output
   --format <fmt>      markdown (default) or json
+  --explain           Show each rule's weight, points and reason
   --output <file>     Write the brief to a file as well as stdout
   --fail-on <level>   Exit 1 when risk is at least: low | moderate | elevated | high
   --comment           Post/update the brief as a sticky comment on the PR
@@ -66,6 +68,7 @@ function parseArgs(argv: string[]): Args {
   const args: Args = {
     staged: false,
     format: 'markdown',
+    explain: false,
     failOn: 'never',
     comment: false,
     githubOutput: false,
@@ -130,6 +133,9 @@ function parseArgs(argv: string[]): Args {
       case '--staged':
         args.staged = true;
         break;
+      case '--explain':
+        args.explain = true;
+        break;
       case '--comment':
         args.comment = true;
         break;
@@ -193,7 +199,7 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const { diff, meta } = await loadDiff(args, token);
-  const brief: Brief = analyze(diff, meta);
+  const brief: Brief = analyze(diff, meta, { explain: args.explain });
   const rendered = args.format === 'json' ? renderJson(brief) : renderMarkdown(brief, { marker: false });
 
   if (args.githubOutput && process.env.GITHUB_OUTPUT) {
