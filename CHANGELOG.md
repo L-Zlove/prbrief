@@ -4,12 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-31
 
 ### Added
 
+- `--explain` shows each rule's weight, points and reason in a Markdown score breakdown table or the JSON `explain` array
 - `dependency-added` now extracts newly added dependencies from `Gemfile` and `pom.xml`
-- `--explain` shows each rule's weight, points and reason in a Markdown table or the JSON `explain` array
 
 ## [0.1.0] - 2026-12-30
 
@@ -33,4 +33,5 @@ First public release.
 
 - `--comment` no longer fails the run when the token is read-only (fork pull requests): it warns, keeps the brief on stdout, and exits with the normal code
 
+[0.2.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.2.0
 [0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0

@@ -30,6 +30,11 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag
           fi
+      - name: Attach the npm tarball to the release
+        env:/n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm pack --silent
+          gh release upload "${GITHUB_REF_NAME}" prbrief-*.tgz --clobber
 
       # npm publishing is deliberately manual: run `npm publish --access public`
       # locally after `npm login`. An undefined secret is not an empty string at
