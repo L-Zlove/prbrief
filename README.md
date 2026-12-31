@@ -3,12 +3,12 @@
 **A deterministic first pass for pull requests.** Give it a diff, get back a risk score, a change breakdown, concrete findings, and a review checklist — in one page of Markdown.
 
 [![CI](https://github.com/L-Zlove/prbrief/actions/workflows/ci.yml/badge.svg)](https://github.com/L-Zlove/prbrief/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/prbrief.svg)](https://www.npmjs.com/package/prbrief)
-[![node](https://img.shields.io/node/v/prbrief.svg)](https://nodejs.org)
+[![release](https://img.shields.io/github/v/release/L-Zlove/prbrief?color=blue)](https://github.com/L-Zlove/prbrief/releases)
+[![node](https://img.shields.io/badge/node-22.6%2B-3c873a)](https://nodejs.org)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ```
-npx prbrief --pr owner/repo#42
+npx github:L-Zlove/prbrief --pr owner/repo#42
 ```
 
 ---
@@ -32,23 +32,23 @@ It runs offline on a local diff, needs no API key, and gives the same answer eve
 
 ```bash
 # A pull request on GitHub (public repos need no token)
-npx prbrief --pr owner/repo#42
+npx github:L-Zlove/prbrief --pr owner/repo#42
 
 # A local branch against main
-npx prbrief --base origin/main
+npx github:L-Zlove/prbrief --base origin/main
 
 # Staged changes only
-npx prbrief --staged
+npx github:L-Zlove/prbrief --staged
 
 # Any unified diff, including from stdin
-gh pr diff 42 | npx prbrief --diff -
+gh pr diff 42 | npx github:L-Zlove/prbrief --diff -
 ```
 
-No npm registry access? Install the tarball attached to the [latest release](https://github.com/L-Zlove/prbrief/releases/latest), or run it straight from GitHub:
+Install once (tarball attached to the [latest release](https://github.com/L-Zlove/prbrief/releases/latest)) to get the short form:
 
 ```bash
-npm install https://github.com/L-Zlove/prbrief/releases/download/v0.1.0/prbrief-0.1.0.tgz
-npx github:L-Zlove/prbrief --pr owner/repo#42
+npm install -g https://github.com/L-Zlove/prbrief/releases/download/v0.1.0/prbrief-0.1.0.tgz
+prbrief --pr owner/repo#42
 ```
 
 ## What you get
