@@ -107,6 +107,24 @@ test('JSON explains every rule including informational findings, skipped alterna
   assert.ok(renderMarkdown(brief).includes(`Total = 100 high** (capped from ${total})`));
 });
 
+test('effective config preserves the possible-secret floor unless explicitly disabled', () => {
+  const { explain } = analyze(messyDiff, {}, { explain: true });
+  assert.ok(explain);
+  const otherIds = explain.map((row) => row.id).filter((id) => id !== 'possible-secret');
+  const config = { disable: otherIds, weights: { 'possible-secret': 0 } };
+  const brief = analyze(messyDiff, {}, { config, explain: true });
+  assert.equal(brief.risk.score, 30);
+  assert.equal(brief.findings[0]?.weight, 30);
+  assert.equal(brief.explain?.[0]?.points, 30);
+  assert.equal(JSON.parse(renderJson(brief)).config.weights['possible-secret'], 30);
+  assert.equal(config.weights['possible-secret'], 0);
+
+  const disabled = analyze(messyDiff, {}, { config: { ...config, disable: [...otherIds, 'possible-secret'] } });
+  assert.equal(disabled.risk.score, 0);
+  assert.deepEqual(disabled.findings, []);
+  assert.deepEqual(disabled.config?.weights, {});
+});
+
 test('clean diffs explain skips and disabling explain preserves both output formats', () => {
   const diff = parseUnifiedDiff(fixture('clean.diff'));
   const plain = analyze(diff);

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { analyze, diffBriefs } from './analyze.ts';
+import { isFailOn, RISK_ORDER } from './config.ts';
 import { parseUnifiedDiff } from './parse.ts';
 import { parseComment, renderJson, renderMarkdown, COMMENT_MARKER } from './render.ts';
-import { GitError, gitDiff } from './git.ts';
+import { GitError, gitDiff, gitRoot } from './git.ts';
 import { GitHubError, fetchPullRequest, parsePrRef, upsertComment } from './github.ts';
 import { TOOL_NAME, VERSION } from './version.ts';
-import type { Brief, Diff, PrMeta, RiskLevel } from './types.ts';
+import type { Brief, Config, Diff, PrMeta, RiskLevel } from './types.ts';
 
 type Format = 'markdown' | 'json';
 
@@ -19,14 +21,13 @@ interface Args {
   format: Format;
   explain: boolean;
   output?: string;
-  failOn: RiskLevel | 'never';
+  config?: string;
+  failOn?: RiskLevel | 'never';
   comment: boolean;
   githubOutput: boolean;
   help: boolean;
   version: boolean;
 }
-
-const RISK_ORDER: Record<RiskLevel, number> = { low: 0, moderate: 1, elevated: 2, high: 3 };
 
 const USAGE = `${TOOL_NAME} v${VERSION} — deterministic review briefs for pull requests
 
@@ -44,7 +45,8 @@ Output
   --format <fmt>      markdown (default) or json
   --explain           Show each rule's weight, points and reason
   --output <file>     Write the brief to a file as well as stdout
-  --fail-on <level>   Exit 1 when risk is at least: low | moderate | elevated | high
+  --config <path>     Read JSON settings instead of the repository's .prbriefrc.json
+  --fail-on <level>   Exit 1 at or above low | moderate | elevated | high (never to disable)
   --comment           Post/update the brief as a sticky comment on the PR
                       (requires --pr and GITHUB_TOKEN or GH_TOKEN)
   --github-output     Append risk-level, risk-score and findings-count to
@@ -69,7 +71,6 @@ function parseArgs(argv: string[]): Args {
     staged: false,
     format: 'markdown',
     explain: false,
-    failOn: 'never',
     comment: false,
     githubOutput: false,
     help: false,
@@ -121,13 +122,20 @@ function parseArgs(argv: string[]): Args {
         args.output = takeValue(flag, inline, next);
         if (inline === undefined) i += 1;
         break;
+      case '--config':
+        args.config = takeValue(flag, inline, next);
+        if (!args.config || (inline === undefined && args.config.startsWith('--'))) {
+          throw new Error('Missing value for --config');
+        }
+        if (inline === undefined) i += 1;
+        break;
       case '--fail-on': {
         const value = takeValue(flag, inline, next);
         if (inline === undefined) i += 1;
-        if (!['never', 'low', 'moderate', 'elevated', 'high'].includes(value)) {
+        if (!isFailOn(value)) {
           throw new Error(`Unknown --fail-on level "${value}"`);
         }
-        args.failOn = value as Args['failOn'];
+        args.failOn = value;
         break;
       }
       case '--staged':
@@ -155,6 +163,17 @@ function parseArgs(argv: string[]): Args {
     }
   }
   return args;
+}
+
+function loadConfig(path?: string): Config | undefined {
+  const file = path ?? join(gitRoot(process.cwd()) ?? process.cwd(), '.prbriefrc.json');
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (path === undefined && (error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (error instanceof SyntaxError) throw new Error(`Invalid JSON in config file "${file}"`);
+    throw error;
+  }
 }
 
 async function readStdin(): Promise<string> {
@@ -189,6 +208,8 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  const config = loadConfig(args.config);
+
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 
   if (args.comment && !args.pr) {
@@ -199,7 +220,9 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const { diff, meta } = await loadDiff(args, token);
-  const brief: Brief = analyze(diff, meta, { explain: args.explain });
+  const brief: Brief = analyze(diff, meta, { explain: args.explain, config });
+  const failOn = args.failOn ?? brief.config?.failOn ?? 'never';
+  if (brief.config) brief.config.failOn = failOn;
 
   if (args.githubOutput && process.env.GITHUB_OUTPUT) {
     const lines = [
@@ -248,9 +271,9 @@ async function main(argv: string[]): Promise<number> {
     writeBrief();
   }
 
-  if (args.failOn !== 'never' && RISK_ORDER[brief.risk.level] >= RISK_ORDER[args.failOn]) {
+  if (failOn !== 'never' && RISK_ORDER[brief.risk.level] >= RISK_ORDER[failOn]) {
     process.stderr.write(
-      `${TOOL_NAME}: risk ${brief.risk.level} (${brief.risk.score}) meets --fail-on ${args.failOn}\n`,
+      `${TOOL_NAME}: risk ${brief.risk.level} (${brief.risk.score}) meets --fail-on ${failOn}\n`,
     );
     return 1;
   }

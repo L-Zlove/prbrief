@@ -20,6 +20,15 @@ function run(args, cwd) {
         throw new GitError(detail || err.message || 'git failed');
     }
 }
+/** File and stdin input also work outside a Git checkout. */
+export function gitRoot(cwd) {
+    try {
+        return run(['rev-parse', '--show-toplevel'], cwd).trimEnd();
+    }
+    catch {
+        return undefined;
+    }
+}
 export function assertGitRepo(cwd) {
     try {
         run(['rev-parse', '--is-inside-work-tree'], cwd);

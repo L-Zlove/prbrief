@@ -83,6 +83,13 @@ export interface RiskDelta {
   resolvedFindings: FindingSummary[];
 }
 
+export interface Config {
+  disable?: string[];
+  /** Fixed point overrides for individual rules. */
+  weights?: Record<string, number>;
+  failOn?: RiskLevel | 'never';
+}
+
 export interface RuleContribution {
   id: string;
   triggered: boolean;
@@ -110,12 +117,16 @@ export interface Brief {
   findings: Finding[];
   /** Present only when updating a readable sticky brief. */
   delta?: RiskDelta;
+  /** Effective overrides and exit threshold, only when configured. */
+  config?: Required<Config>;
   /** All rule outcomes, independent of the findings limit. */
   explain?: RuleContribution[];
   checklist: string[];
 }
 
 export interface AnalyzeOptions {
+  /** Repository settings. The library never reads a config file itself. */
+  config?: Config;
   /** Include a per-rule score breakdown in the brief. */
   explain?: boolean;
   /** Cap on findings kept in the brief, highest weight first. Default: 12. */

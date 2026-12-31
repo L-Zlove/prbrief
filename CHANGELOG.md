@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `.prbriefrc.json` and `--config` support disabling rules, overriding weights and setting the failure threshold. JSON briefs record the effective settings (#3)
 - `--comment` shows risk changes and new or resolved findings since the previous sticky brief in Markdown and JSON (#5)
 
 ## [0.2.0] - 2026-12-31

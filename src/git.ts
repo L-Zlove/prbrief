@@ -33,6 +33,15 @@ function run(args: string[], cwd: string): string {
   }
 }
 
+/** File and stdin input also work outside a Git checkout. */
+export function gitRoot(cwd: string): string | undefined {
+  try {
+    return run(['rev-parse', '--show-toplevel'], cwd).trimEnd();
+  } catch {
+    return undefined;
+  }
+}
+
 export function assertGitRepo(cwd: string): void {
   try {
     run(['rev-parse', '--is-inside-work-tree'], cwd);
