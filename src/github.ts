@@ -155,7 +155,7 @@ export async function fetchPullRequest(ref: PrRef, token?: string): Promise<Fetc
 export async function upsertComment(
   ref: PrRef,
   token: string,
-  body: string,
+  body: string | ((previousBody?: string) => string),
   marker: string,
 ): Promise<'created' | 'updated'> {
   const base = `/repos/${ref.owner}/${ref.repo}`;
@@ -164,6 +164,8 @@ export async function upsertComment(
     token,
   );
   const existing = comments.find((c) => c.body.includes(marker));
+  // Let the caller render against the very comment we are about to replace.
+  if (typeof body === 'function') body = body(existing?.body);
   if (existing) {
     await api(`${base}/issues/comments/${existing.id}`, token, {
       method: 'PATCH',

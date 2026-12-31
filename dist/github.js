@@ -111,6 +111,9 @@ export async function upsertComment(ref, token, body, marker) {
     const base = `/repos/${ref.owner}/${ref.repo}`;
     const comments = await api(`${base}/issues/${ref.number}/comments?per_page=100`, token);
     const existing = comments.find((c) => c.body.includes(marker));
+    // Let the caller render against the very comment we are about to replace.
+    if (typeof body === 'function')
+        body = body(existing?.body);
     if (existing) {
         await api(`${base}/issues/comments/${existing.id}`, token, {
             method: 'PATCH',

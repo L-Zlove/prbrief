@@ -122,6 +122,36 @@ Pull requests from forks receive a read-only token. In that case the comment can
 | output `risk-score` | — | 0–100 |
 | output `findings-count` | — | Number of findings reported |
 
+### Risk since the last review
+
+With `--comment`, prbrief compares the current brief with the one already posted on the PR.
+For example, a change from 38 to 52 points might look like this.
+
+```text
+Risk: elevated (52/100) ↑ +14 since last review (was moderate)
+- new: dependency-added (+10), tests-shrunk (+16)
+- gone: single-file-heavy (-12)
+```
+
+The arrow shows the change in the total score, capped at 100. The lists compare
+displayed findings by rule ID. A change in a rule's weight can move the score
+without adding or removing a finding.
+
+`--comment --format json` adds a `delta` object to the local output.
+
+```json
+{
+  "previousScore": 38,
+  "previousLevel": "moderate",
+  "newFindings": [{ "id": "dependency-added", "weight": 10 }, { "id": "tests-shrunk", "weight": 16 }],
+  "resolvedFindings": [{ "id": "single-file-heavy", "weight": 12 }]
+}
+```
+
+The sticky comment is the only history. Older comments can lack exact weights,
+so a resolved finding may have only an `id`. The first run, unreadable comments,
+and runs without `--comment` omit the comparison.
+
 ## Rules
 
 Every finding has a stable `id`. Some weights scale with the diff. The score is the sum of triggered weights, capped at 100. Scores below 20 are low, 20–44 moderate, 45–69 elevated, and 70 or more high.
@@ -214,7 +244,7 @@ console.log(renderMarkdown(brief));
 
 - [ ] Configuration file (`.prbriefrc`) to tune weights and disable rules
 - [ ] More ecosystems: `Gemfile`, `pom.xml`, `build.gradle`, `pubspec.yaml`
-- [ ] Baseline comparison: show what changed in risk since the last push
+- [x] Baseline comparison: show what changed in risk since the last push
 - [ ] Localization (zh-CN first)
 
 ## Contributing
