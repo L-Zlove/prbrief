@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `dependency-added` now extracts newly added dependencies from `Gemfile` and `pom.xml`
+
 ## [0.1.0] - 2026-12-30
 
 First public release.

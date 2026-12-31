@@ -127,6 +127,213 @@ test('new dependencies are extracted from requirements.txt and go.mod', () => {
   assert.deepEqual(addedDependencies(go.files).map((d) => d.name), ['github.com/c/d']);
 });
 
+test('new dependencies are extracted from Gemfile', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/Gemfile b/Gemfile',
+      '--- a/Gemfile',
+      '+++ b/Gemfile',
+      '@@ -1,5 +1,12 @@',
+      ' source "https://rubygems.org"',
+      ' gem "sinatra", "~> 3.0"',
+      '-gem "thin"',
+      '+gem "rails", "~> 7.1"',
+      "+gem 'sidekiq'",
+      '+gem("puma", ">= 5.0")',
+      '+# gem "commented-out"',
+      '+ruby "3.3.0"',
+      '+gemspec',
+      '+gem_group :development',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files).map((d) => d.name), ['rails', 'sidekiq', 'puma']);
+
+  const brief = analyze(diff);
+  const finding = brief.findings.find((f) => f.id === 'dependency-added');
+  assert.ok(finding);
+  assert.match(finding.detail, /rails, sidekiq, puma/);
+});
+
+test('removed Gemfile lines produce no dependency-added finding', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/Gemfile b/Gemfile',
+      '--- a/Gemfile',
+      '+++ b/Gemfile',
+      '@@ -1,2 +1,1 @@',
+      ' source "https://rubygems.org"',
+      '-gem "thin"',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files), []);
+  const brief = analyze(diff);
+  assert.ok(!brief.findings.some((f) => f.id === 'dependency-added'));
+});
+
+test('new dependencies are extracted from pom.xml', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -2,4 +2,5 @@',
+      '   <groupId>com.example</groupId>',
+      '+  <artifactId>my-app</artifactId>',
+      '   <version>1.0.0</version>',
+      '@@ -10,12 +11,34 @@',
+      '   <dependencies>',
+      '     <dependency>',
+      '       <groupId>org.slf4j</groupId>',
+      '       <artifactId>slf4j-api</artifactId>',
+      '-      <version>2.0.9</version>',
+      '+      <version>2.0.12</version>',
+      '     </dependency>',
+      '-    <dependency>',
+      '-      <groupId>junit</groupId>',
+      '-      <artifactId>junit</artifactId>',
+      '-    </dependency>',
+      '+    <dependency>',
+      '+      <groupId>com.google.guava</groupId>',
+      '+      <artifactId>guava</artifactId>',
+      '+      <version>33.0.0-jre</version>',
+      '+      <exclusions>',
+      '+        <exclusion>',
+      '+          <groupId>com.google.code.findbugs</groupId>',
+      '+          <artifactId>jsr305</artifactId>',
+      '+        </exclusion>',
+      '+      </exclusions>',
+      '+    </dependency>',
+      '+    <dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId></dependency>',
+      '+    <!--',
+      '+    <dependency>',
+      '+      <groupId>com.example</groupId>',
+      '+      <artifactId>commented-lib</artifactId>',
+      '+    </dependency>',
+      '+    -->',
+      '   </dependencies>',
+      '@@ -40,3 +62,13 @@',
+      '   <build><plugins>',
+      '     <plugin>',
+      '+      <groupId>org.apache.maven.plugins</groupId>',
+      '+      <artifactId>maven-compiler-plugin</artifactId>',
+      '+      <dependencies>',
+      '+        <dependency>',
+      '+          <groupId>com.example</groupId>',
+      '+          <artifactId>plugin-only-dep</artifactId>',
+      '+        </dependency>',
+      '+      </dependencies>',
+      '     </plugin>',
+      '   </plugins></build>',
+      '@@ -55,2 +87,9 @@',
+      '   <dependencyManagement><dependencies>',
+      '+    <dependency>',
+      '+      <groupId>org.springframework.boot</groupId>',
+      '+      <artifactId>spring-boot-dependencies</artifactId>',
+      '+      <type>pom</type>',
+      '+    </dependency>',
+      '   </dependencies></dependencyManagement>',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    addedDependencies(diff.files).map((d) => d.name),
+    ['guava', 'commons-lang3'],
+  );
+
+  const brief = analyze(diff);
+  const finding = brief.findings.find((f) => f.id === 'dependency-added');
+  assert.ok(finding);
+  assert.match(finding.detail, /guava, commons-lang3/);
+});
+
+test('removed pom.xml dependency blocks produce no dependency-added finding', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -10,6 +10,1 @@',
+      '   <dependencies>',
+      '-    <dependency>',
+      '-      <groupId>junit</groupId>',
+      '-      <artifactId>junit</artifactId>',
+      '-    </dependency>',
+      '   </dependencies>',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files), []);
+  const brief = analyze(diff);
+  assert.ok(!brief.findings.some((f) => f.id === 'dependency-added'));
+});
+
+test('Gemfile handles version replacements, =begin comments, and multiline declarations', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/Gemfile b/Gemfile',
+      '--- a/Gemfile',
+      '+++ b/Gemfile',
+      '@@ -1,6 +1,19 @@',
+      '-gem "rails", "~> 7.0"',
+      '+gem "rails", "~> 7.1"',
+      '+=begin',
+      '+gem "block-commented"',
+      '+=end',
+      ' =begin',
+      '+gem "context-block-commented"',
+      ' =end',
+      '+gem(',
+      '+  "sidekiq",',
+      '+  "~> 7.2"',
+      '+)',
+      '-gem(',
+      '-  "nokogiri",',
+      '-  "~> 1.15"',
+      '-)',
+      '+gem(',
+      '+  "nokogiri",',
+      '+  "~> 1.16"',
+      '+)',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files).map((d) => d.name), ['sidekiq']);
+});
+
+test('pom.xml handles compact single-line XML and inline exclusions in document order', () => {
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -1,2 +1,5 @@',
+      '+<dependency><artifactId>first-lib</artifactId></dependency><dependency><artifactId>second-lib</artifactId></dependency>',
+      '+<artifactId>my-project</artifactId><dependencies><dependency><artifactId>third-lib</artifactId></dependency></dependencies>',
+      '+<dependency><artifactId>outer-lib</artifactId><exclusions><exclusion><artifactId>excluded-lib</artifactId></exclusion></exclusions></dependency>',
+      '+<plugin/><dependency><artifactId>after-self-close</artifactId></dependency>',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    addedDependencies(diff.files).map((d) => d.name),
+    ['first-lib', 'second-lib', 'third-lib', 'outer-lib', 'after-self-close'],
+  );
+});
+
+test('pom.xml documents hunk-boundary limitation when enclosing tags are outside the diff', () => {
+  // Without the opening <plugin> or <!-- tag in the hunk, a diff-only parser cannot infer it.
+  const diff = parseUnifiedDiff(
+    [
+      'diff --git a/pom.xml b/pom.xml',
+      '--- a/pom.xml',
+      '+++ b/pom.xml',
+      '@@ -50,2 +50,5 @@',
+      '   <dependencies>',
+      '+    <dependency>',
+      '+      <artifactId>no-enclosing-context</artifactId>',
+      '+    </dependency>',
+      '   </dependencies>',
+    ].join('\n'),
+  );
+  assert.deepEqual(addedDependencies(diff.files).map((d) => d.name), ['no-enclosing-context']);
+});
+
 test('formatting-only changes are informational, not risk', () => {
   const patch = ['@@ -1,2 +1,2 @@', '-  const a = 1;', '-  const b = 2;', '+const a = 1;', '+const b = 2;'].join('\n');
   const brief = analyze(

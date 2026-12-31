@@ -268,6 +268,141 @@ export function addedDependencies(files: FileChange[]): { file: string; name: st
           if (m?.[1]) out.push({ file: file.path, name: m[1] });
         }
       }
+      continue;
+    }
+
+    if (base === 'gemfile') {
+      const scanGemView = (includeSign: '+' | '-'): string[] => {
+        const names: string[] = [];
+        let inBlockComment = false;
+        let awaitingName = false;
+        for (const raw of lines) {
+          if (raw.startsWith('@@')) {
+            inBlockComment = false;
+            awaitingName = false;
+            continue;
+          }
+          if (raw.startsWith('+++') || raw.startsWith('---')) continue;
+          const sign = raw[0] ?? ' ';
+          if (sign !== ' ' && sign !== includeSign) continue;
+          const body = raw.slice(1);
+          if (inBlockComment) {
+            if (/^=end(?:\s|$)/.test(body)) inBlockComment = false;
+            continue;
+          }
+          if (/^=begin(?:\s|$)/.test(body)) {
+            inBlockComment = true;
+            awaitingName = false;
+            continue;
+          }
+          if (awaitingName) {
+            const trimmed = body.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
+            const m = /^(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(trimmed);
+            if (m?.[2] && sign === includeSign) names.push(m[2]);
+            awaitingName = false;
+            continue;
+          }
+          if (/^\s*gem\s*\(\s*$/.test(body)) {
+            awaitingName = true;
+            continue;
+          }
+          if (sign === includeSign) {
+            const m = /^\s*gem(?:\s*\(\s*|\s+)(['"])([A-Za-z0-9][A-Za-z0-9_.\-]*)\1/.exec(body);
+            if (m?.[2]) names.push(m[2]);
+          }
+        }
+        return names;
+      };
+      // Suppress same-name replacements (e.g. version bumps) removed and re-added in the patch.
+      const removedGems = new Set(scanGemView('-'));
+      for (const name of scanGemView('+')) {
+        if (!removedGems.has(name)) out.push({ file: file.path, name });
+      }
+      continue;
+    }
+
+    if (base === 'pom.xml') {
+      // Diff-only parser: enclosing <plugin>, <dependencyManagement>, or <!-- openers
+      // that fall outside a hunk cannot be inferred from the patch alone.
+      const XML_TOKEN_RE =
+        /<artifactId>\s*([^<\s]+)\s*<\/artifactId>|<(\/)?(dependencyManagement|plugin|dependency|exclusion)(?:\s[^>]*?)?(\/)?>/g;
+      let dependencyDepth = 0;
+      let depMgmtDepth = 0;
+      let pluginDepth = 0;
+      let exclusionDepth = 0;
+      let inComment = false;
+      for (const raw of lines) {
+        if (raw.startsWith('@@')) {
+          dependencyDepth = 0;
+          depMgmtDepth = 0;
+          pluginDepth = 0;
+          exclusionDepth = 0;
+          inComment = false;
+          continue;
+        }
+        if (raw.startsWith('+++') || raw.startsWith('---')) continue;
+        const sign = raw[0] ?? ' ';
+        if (sign === '-') continue;
+
+        const body = raw.slice(1);
+        // Strip XML comments so commented-out blocks never report dependencies.
+        let cleaned = '';
+        let pos = 0;
+        while (pos < body.length) {
+          if (inComment) {
+            const end = body.indexOf('-->', pos);
+            if (end === -1) {
+              pos = body.length;
+            } else {
+              inComment = false;
+              pos = end + 3;
+            }
+          } else {
+            const start = body.indexOf('<!--', pos);
+            if (start === -1) {
+              cleaned += body.slice(pos);
+              pos = body.length;
+            } else {
+              cleaned += body.slice(pos, start);
+              inComment = true;
+              pos = start + 4;
+            }
+          }
+        }
+
+        // Process tags and <artifactId> elements in document order.
+        XML_TOKEN_RE.lastIndex = 0;
+        let tok: RegExpExecArray | null;
+        while ((tok = XML_TOKEN_RE.exec(cleaned)) !== null) {
+          const artifact = tok[1];
+          if (artifact) {
+            if (
+              sign === '+' &&
+              dependencyDepth > 0 &&
+              depMgmtDepth === 0 &&
+              pluginDepth === 0 &&
+              exclusionDepth === 0
+            ) {
+              out.push({ file: file.path, name: artifact });
+            }
+            continue;
+          }
+          const isClose = tok[2] === '/';
+          const tag = tok[3];
+          const isSelfClose = tok[4] === '/';
+          if (isSelfClose) continue;
+          if (tag === 'dependencyManagement') {
+            depMgmtDepth = isClose ? Math.max(0, depMgmtDepth - 1) : depMgmtDepth + 1;
+          } else if (tag === 'plugin') {
+            pluginDepth = isClose ? Math.max(0, pluginDepth - 1) : pluginDepth + 1;
+          } else if (tag === 'dependency') {
+            dependencyDepth = isClose ? Math.max(0, dependencyDepth - 1) : dependencyDepth + 1;
+          } else if (tag === 'exclusion') {
+            exclusionDepth = isClose ? Math.max(0, exclusionDepth - 1) : exclusionDepth + 1;
+          }
+        }
+      }
     }
   }
   return out;
