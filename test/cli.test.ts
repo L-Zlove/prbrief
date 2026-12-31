@@ -24,6 +24,7 @@ test('cli renders a markdown brief from a diff file', () => {
   assert.match(stdout, /## PR review brief/);
   assert.match(stdout, /Risk: low/);
   assert.doesNotMatch(stdout, /### Score breakdown/);
+  assert.doesNotMatch(stdout, /since last review|prbrief:rule/);
 });
 
 test('cli emits valid json', () => {
@@ -33,6 +34,7 @@ test('cli emits valid json', () => {
   assert.equal(brief.risk.level, 'high');
   assert.ok(brief.findings.length > 0);
   assert.ok(!('explain' in brief));
+  assert.ok(!('delta' in brief));
 });
 
 test('cli --explain adds a Markdown section or JSON field without changing the score', () => {

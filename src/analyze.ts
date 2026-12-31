@@ -9,8 +9,11 @@ import type {
   Diff,
   FileChange,
   Finding,
+  FindingSummary,
   PrMeta,
+  RiskDelta,
   RiskLevel,
+  RiskSnapshot,
   RuleContribution,
   Severity,
 } from './types.ts';
@@ -728,6 +731,23 @@ function buildChecklist(ctx: Ctx, findings: Finding[]): string[] {
 }
 
 /* ----------------------------------------------------------------- entry */
+
+function onlyIn(first: RiskSnapshot, second: RiskSnapshot): FindingSummary[] {
+  const ids = new Set(second.findings.map((f) => f.id));
+  return first.findings
+    .filter((f) => !ids.has(f.id))
+    .map(({ id, weight }) => weight === undefined ? { id } : { id, weight });
+}
+
+/** Compare the displayed findings by stable rule ID, even if their weights changed. */
+export function diffBriefs(previous: RiskSnapshot, current: Brief): RiskDelta {
+  return {
+    previousScore: previous.risk.score,
+    previousLevel: previous.risk.level,
+    newFindings: onlyIn(current, previous),
+    resolvedFindings: onlyIn(previous, current),
+  };
+}
 
 function riskLevel(score: number): RiskLevel {
   if (score < 20) return 'low';

@@ -65,6 +65,24 @@ export interface CategoryStat {
 
 export type RiskLevel = 'low' | 'moderate' | 'elevated' | 'high';
 
+/** Older sticky comments did not record individual weights. */
+export interface FindingSummary {
+  id: string;
+  weight?: number;
+}
+
+export interface RiskSnapshot {
+  risk: Brief['risk'];
+  findings: FindingSummary[];
+}
+
+export interface RiskDelta {
+  previousScore: number;
+  previousLevel: RiskLevel;
+  newFindings: FindingSummary[];
+  resolvedFindings: FindingSummary[];
+}
+
 export interface RuleContribution {
   id: string;
   triggered: boolean;
@@ -90,6 +108,8 @@ export interface Brief {
     level: RiskLevel;
   };
   findings: Finding[];
+  /** Present only when updating a readable sticky brief. */
+  delta?: RiskDelta;
   /** All rule outcomes, independent of the findings limit. */
   explain?: RuleContribution[];
   checklist: string[];

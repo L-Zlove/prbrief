@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `--comment` shows risk changes and new or resolved findings since the previous sticky brief in Markdown and JSON (#5)
+
 ## [0.2.0] - 2026-12-31
 
 ### Added
@@ -33,5 +39,6 @@ First public release.
 
 - `--comment` no longer fails the run when the token is read-only (fork pull requests): it warns, keeps the brief on stdout, and exits with the normal code
 
+[Unreleased]: https://github.com/L-Zlove/prbrief/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.2.0
 [0.1.0]: https://github.com/L-Zlove/prbrief/releases/tag/v0.1.0

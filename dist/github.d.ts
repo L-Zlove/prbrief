@@ -16,4 +16,4 @@ export interface FetchedPullRequest {
 }
 export declare function fetchPullRequest(ref: PrRef, token?: string): Promise<FetchedPullRequest>;
 /** Creates or updates the single prbrief comment on a pull request. */
-export declare function upsertComment(ref: PrRef, token: string, body: string, marker: string): Promise<'created' | 'updated'>;
+export declare function upsertComment(ref: PrRef, token: string, body: string | ((previousBody?: string) => string), marker: string): Promise<'created' | 'updated'>;

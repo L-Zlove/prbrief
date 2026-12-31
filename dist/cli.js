@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { analyze } from './analyze.js';
+import { analyze, diffBriefs } from './analyze.js';
 import { parseUnifiedDiff } from './parse.js';
-import { renderJson, renderMarkdown, COMMENT_MARKER } from './render.js';
+import { parseComment, renderJson, renderMarkdown, COMMENT_MARKER } from './render.js';
 import { GitError, gitDiff } from './git.js';
 import { GitHubError, fetchPullRequest, parsePrRef, upsertComment } from './github.js';
 import { TOOL_NAME, VERSION } from './version.js';
@@ -179,7 +179,6 @@ async function main(argv) {
     }
     const { diff, meta } = await loadDiff(args, token);
     const brief = analyze(diff, meta, { explain: args.explain });
-    const rendered = args.format === 'json' ? renderJson(brief) : renderMarkdown(brief, { marker: false });
     if (args.githubOutput && process.env.GITHUB_OUTPUT) {
         const lines = [
             `risk-level=${brief.risk.level}`,
@@ -188,17 +187,31 @@ async function main(argv) {
         ];
         appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`, 'utf8');
     }
-    if (args.output)
-        writeFileSync(args.output, rendered, 'utf8');
-    process.stdout.write(rendered);
+    function writeBrief() {
+        const rendered = args.format === 'json' ? renderJson(brief) : renderMarkdown(brief);
+        if (args.output)
+            writeFileSync(args.output, rendered, 'utf8');
+        process.stdout.write(rendered);
+    }
     if (args.comment && args.pr) {
         const ref = parsePrRef(args.pr);
-        const body = renderMarkdown(brief, { marker: true });
+        let rendered = false;
+        const body = (previousBody) => {
+            const previous = parseComment(previousBody);
+            if (previous)
+                brief.delta = diffBriefs(previous, brief);
+            rendered = true;
+            writeBrief();
+            return renderMarkdown(brief, { marker: true });
+        };
         try {
             const action = await upsertComment(ref, token, body, COMMENT_MARKER);
             process.stderr.write(`${TOOL_NAME}: comment ${action} on ${ref.owner}/${ref.repo}#${ref.number}\n`);
         }
         catch (error) {
+            // A failed comment lookup should still leave a usable local brief.
+            if (!rendered)
+                writeBrief();
             // Pull requests from forks get a read-only token: reading the PR works,
             // writing the comment does not. Warn and keep going so the brief is still
             // printed and the job does not fail on every external contribution.
@@ -210,6 +223,9 @@ async function main(argv) {
                 throw error;
             }
         }
+    }
+    else {
+        writeBrief();
     }
     if (args.failOn !== 'never' && RISK_ORDER[brief.risk.level] >= RISK_ORDER[args.failOn]) {
         process.stderr.write(`${TOOL_NAME}: risk ${brief.risk.level} (${brief.risk.score}) meets --fail-on ${args.failOn}\n`);

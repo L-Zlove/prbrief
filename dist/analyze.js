@@ -602,6 +602,21 @@ function buildChecklist(ctx, findings) {
     return [...new Set(items)];
 }
 /* ----------------------------------------------------------------- entry */
+function onlyIn(first, second) {
+    const ids = new Set(second.findings.map((f) => f.id));
+    return first.findings
+        .filter((f) => !ids.has(f.id))
+        .map(({ id, weight }) => weight === undefined ? { id } : { id, weight });
+}
+/** Compare the displayed findings by stable rule ID, even if their weights changed. */
+export function diffBriefs(previous, current) {
+    return {
+        previousScore: previous.risk.score,
+        previousLevel: previous.risk.level,
+        newFindings: onlyIn(current, previous),
+        resolvedFindings: onlyIn(previous, current),
+    };
+}
 function riskLevel(score) {
     if (score < 20)
         return 'low';
