@@ -47,6 +47,14 @@ export interface CategoryStat {
     deletions: number;
 }
 export type RiskLevel = 'low' | 'moderate' | 'elevated' | 'high';
+export interface RuleContribution {
+    id: string;
+    triggered: boolean;
+    weight: number;
+    /** Points before the overall risk score is capped at 100. */
+    points: number;
+    reason: string;
+}
 export interface Brief {
     schemaVersion: 1;
     generatedBy: string;
@@ -63,9 +71,13 @@ export interface Brief {
         level: RiskLevel;
     };
     findings: Finding[];
+    /** All rule outcomes, independent of the findings limit. */
+    explain?: RuleContribution[];
     checklist: string[];
 }
 export interface AnalyzeOptions {
+    /** Include a per-rule score breakdown in the brief. */
+    explain?: boolean;
     /** Cap on findings kept in the brief, highest weight first. Default: 12. */
     maxFindings?: number;
     /** Tool version string stamped into the brief. */

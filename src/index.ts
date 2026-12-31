@@ -16,5 +16,6 @@ export type {
   Finding,
   PrMeta,
   RiskLevel,
+  RuleContribution,
   Severity,
 } from './types.ts';

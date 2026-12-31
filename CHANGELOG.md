@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - `dependency-added` now extracts newly added dependencies from `Gemfile` and `pom.xml`
+- `--explain` shows each rule's weight, points and reason in a Markdown table or the JSON `explain` array
 
 ## [0.1.0] - 2026-12-30
 

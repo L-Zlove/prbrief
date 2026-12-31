@@ -9,7 +9,8 @@ import { COMMENT_MARKER, renderJson, renderMarkdown } from '../src/render.ts';
 const fixture = (name: string): string =>
   readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
 
-const messy = analyze(parseUnifiedDiff(fixture('messy.diff')), {
+const messyDiff = parseUnifiedDiff(fixture('messy.diff'));
+const messy = analyze(messyDiff, {
   title: 'wip: payments',
   body: '',
   author: 'someone',
@@ -64,4 +65,58 @@ test('a clean brief says there are no findings', () => {
   const brief = analyze(parseUnifiedDiff(fixture('clean.diff')), { title: 'feat: kb', body: 'x'.repeat(60) });
   const md = renderMarkdown(brief);
   assert.match(md, /No findings/);
+});
+
+test('explain shows all 65 points even when findings are truncated', () => {
+  // Reuse the fixture match in a document to isolate it from source-only debug checks.
+  const path = messy.findings.find((f) => f.id === 'possible-secret')?.files?.[0];
+  const sample = messyDiff.files.find((file) => file.path === path);
+  assert.ok(sample);
+  const files = [
+    { ...sample, path: 'docs/[a|b].md', additions: 3, deletions: 0 },
+    ...['a', 'b', 'c'].map((name) => ({
+      path: `src/${name}.ts`, status: 'modified' as const, additions: 139, deletions: 0, binary: false,
+    })),
+  ];
+  const brief = analyze({ files, additions: 420, deletions: 0 }, {}, { explain: true, maxFindings: 1 });
+  assert.equal(brief.findings.length, 1);
+  const md = renderMarkdown(brief);
+  assert.ok(md.includes('possible-secret` | Triggered | 30 | +30 | docs/\\[a\\|b\\].md'));
+  assert.match(md, /missing-tests` \| Triggered \| 26 \| \+26 \| 3 source files changed/);
+  assert.match(md, /large-diff` \| Triggered \| 9 \| \+9 \| 420 changed lines/);
+  assert.match(md, /thin-description` \| Skipped \| 6 \| 0 \| No PR metadata/);
+  assert.match(md, /Total = 65 elevated/);
+});
+
+test('JSON explains every rule including informational findings, skipped alternatives and capped points', () => {
+  const brief = analyze(messyDiff, {}, { explain: true });
+  const { explain, risk } = JSON.parse(renderJson(brief)) as typeof brief;
+  assert.ok(explain);
+  assert.equal(explain.length, 19);
+  assert.equal(new Set(explain.map((row) => row.id)).size, explain.length);
+  assert.deepEqual(explain.filter((row) => row.triggered).map((row) => row.id), brief.findings.map((f) => f.id));
+  for (const row of explain) {
+    assert.ok(row.reason);
+    assert.equal(row.points, row.triggered ? row.weight : 0);
+  }
+  assert.equal(explain.find((row) => row.id === 'todo-added')?.points, 0);
+  assert.match(explain.find((row) => row.id === 'tests-shrunk')?.reason ?? '', /deletions take precedence/);
+  const total = explain.reduce((sum, row) => sum + row.points, 0);
+  assert.ok(total > risk.score);
+  assert.equal(risk.score, 100);
+  assert.ok(renderMarkdown(brief).includes(`Total = 100 high** (capped from ${total})`));
+});
+
+test('clean diffs explain skips and disabling explain preserves both output formats', () => {
+  const diff = parseUnifiedDiff(fixture('clean.diff'));
+  const plain = analyze(diff);
+  const disabled = analyze(diff, {}, { explain: false });
+  assert.ok(!('explain' in plain));
+  assert.equal(renderMarkdown(disabled), renderMarkdown(plain));
+  assert.equal(renderJson(disabled), renderJson(plain));
+
+  const explained = analyze(diff, {}, { explain: true });
+  assert.ok(explained.explain?.every((row) => !row.triggered && row.points === 0));
+  assert.match(renderMarkdown(explained), /Tests were added or updated/);
+  assert.match(renderMarkdown(explained), /Total = 0 low/);
 });

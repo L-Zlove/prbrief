@@ -23,6 +23,7 @@ test('cli renders a markdown brief from a diff file', () => {
   assert.equal(status, 0);
   assert.match(stdout, /## PR review brief/);
   assert.match(stdout, /Risk: low/);
+  assert.doesNotMatch(stdout, /### Score breakdown/);
 });
 
 test('cli emits valid json', () => {
@@ -31,6 +32,23 @@ test('cli emits valid json', () => {
   const brief = JSON.parse(stdout) as { risk: { level: string }; findings: unknown[] };
   assert.equal(brief.risk.level, 'high');
   assert.ok(brief.findings.length > 0);
+  assert.ok(!('explain' in brief));
+});
+
+test('cli --explain adds a Markdown section or JSON field without changing the score', () => {
+  const args = ['--diff', fixture('messy.diff'), '--explain', '--format'];
+  const markdown = runCli([...args, 'markdown']);
+  assert.equal(markdown.status, 0);
+  assert.match(markdown.stdout, /### Score breakdown/);
+  assert.match(markdown.stdout, /possible-secret` \| Triggered \| 30 \| \+30 \| src\//);
+  assert.match(markdown.stdout, /large-diff` \| Skipped \| 4 \| 0 \|/);
+
+  const json = runCli([...args, 'json']);
+  assert.equal(json.status, 0);
+  const { explain, ...brief } = JSON.parse(json.stdout);
+  assert.deepEqual(brief, JSON.parse(runCli(['--diff', fixture('messy.diff'), '--format', 'json']).stdout));
+  assert.equal(explain[0].id, 'possible-secret');
+  assert.equal(explain[0].points, 30);
 });
 
 test('cli exits 1 when --fail-on is met and 0 when it is not', () => {
@@ -56,6 +74,7 @@ test('cli prints help and version', () => {
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage/);
   assert.match(help.stdout, /--fail-on/);
+  assert.match(help.stdout, /--explain/);
 
   const version = runCli(['--version']);
   assert.equal(version.status, 0);

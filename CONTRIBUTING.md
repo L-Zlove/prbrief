@@ -42,17 +42,18 @@ test/
 
 ## Adding a rule
 
-A rule is a function from the analysis context to zero or more findings. This is the most useful contribution and the easiest to review.
+A rule returns a result for each finding it can produce. Include a reason even when it skips a finding so `--explain` can account for every rule.
 
 1. Write the rule in `src/analyze.ts`:
 
    ```ts
-   function ruleTooManyFiles(ctx: Ctx): Finding[] {
-     if (ctx.files.length <= 50) return [];
+   function ruleTooManyFiles(ctx: Ctx): RuleResult[] {
+     const rule = { id: 'too-many-files', weight: 8 };
+     if (ctx.files.length <= 50) return [{ ...rule, reason: 'At most 50 files changed.' }];
      return [
        makeFinding(
-         'too-many-files', // stable id, kebab-case
-         8,                // weight: 4–9 low, 10–19 medium, 20+ high, 0 = informational
+         rule,
+         `${ctx.files.length} files changed.`, // short reason for --explain
          'Too many files', // short title, shown in the brief
          'More than 50 files changed in one pull request.', // one sentence of why it matters
        ),
@@ -60,7 +61,7 @@ A rule is a function from the analysis context to zero or more findings. This is
    }
    ```
 
-2. Register it in the `RULES` array.
+2. Register it in the `RULES` array. Use a stable kebab-case ID and a weight of 0 for info, 4–9 for low, 10–19 for medium, or 20+ for high.
 3. Add a test to `test/analyze.test.ts` covering both the firing and the not-firing case.
 4. If the rule should produce a checklist item, add it in `buildChecklist`.
 5. Update the rule table in `README.md` and add a line to `CHANGELOG.md`.

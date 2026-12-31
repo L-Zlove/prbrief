@@ -65,6 +65,20 @@ export function renderMarkdown(brief, options = {}) {
         }
         lines.push('');
     }
+    if (brief.explain) {
+        lines.push('### Score breakdown', '');
+        lines.push('| Rule | Status | Weight | Points | Reason |', '| --- | --- | ---: | ---: | --- |');
+        let total = 0;
+        for (const { id, triggered, weight, points, reason } of brief.explain) {
+            const status = triggered ? 'Triggered' : 'Skipped';
+            // A reason may contain a repository path with Markdown punctuation.
+            const why = cell(reason.replace(/[\\`*_[\]<>]/g, '\\$&'));
+            lines.push(`| ${code(id)} | ${status} | ${weight} | ${triggered ? '+' : ''}${points} | ${why} |`);
+            total += points;
+        }
+        const cap = total > risk.score ? ` (capped from ${total})` : '';
+        lines.push('', `**Total = ${risk.score} ${risk.level}**${cap}`, '');
+    }
     if (brief.findings.length > 0) {
         lines.push('### Findings', '');
         for (const finding of brief.findings) {
