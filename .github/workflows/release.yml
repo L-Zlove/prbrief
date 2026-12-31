@@ -31,7 +31,8 @@ jobs:
             gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag
           fi
       - name: Attach the npm tarball to the release
-        env:/n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           npm pack --silent
           gh release upload "${GITHUB_REF_NAME}" prbrief-*.tgz --clobber
