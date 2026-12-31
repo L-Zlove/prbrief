@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/L-Zlove/prbrief/actions/workflows/ci.yml/badge.svg)](https://github.com/L-Zlove/prbrief/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/L-Zlove/prbrief?color=blue)](https://github.com/L-Zlove/prbrief/releases)
+[![GitHub Marketplace](https://img.shields.io/badge/marketplace-prbrief-blue?logo=github)](https://github.com/marketplace/actions/prbrief)
 [![node](https://img.shields.io/badge/node-22.6%2B-3c873a)](https://nodejs.org)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
