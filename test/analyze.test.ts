@@ -27,6 +27,27 @@ function diffOf(files: FileChange[]): Diff {
   };
 }
 
+test('config applies before sorting, scoring, truncation, explanations and the checklist', () => {
+  const diff = diffOf([file({ path: 'src/app.ts', additions: 420 }), file({ path: 'dist/app.js', additions: 1 })]);
+  const config = { disable: ['generated-committed'], weights: { 'missing-tests': 0, 'large-diff': 20 } };
+  const brief = analyze(diff, {}, { config, explain: true, maxFindings: 1 });
+  assert.deepEqual(brief.risk, { score: 20, level: 'moderate' });
+  assert.equal(brief.findings[0]?.id, 'large-diff');
+  assert.equal(brief.findings[0]?.severity, 'high');
+  assert.equal(brief.findings[0]?.weight, 20);
+  assert.equal(brief.explain?.find((row) => row.id === 'missing-tests')?.points, 0);
+  assert.match(brief.explain?.find((row) => row.id === 'generated-committed')?.reason ?? '', /Disabled/);
+  assert.ok(brief.checklist.some((item) => item.includes('Ask for tests')));
+  assert.ok(!brief.checklist.some((item) => item.includes('generated files')));
+});
+
+test('invalid weights are rejected even if no rule fires', () => {
+  for (const weight of [-1, 1.5, 101, Infinity, NaN]) {
+    const config = { weights: { 'large-diff': weight } };
+    assert.throws(() => analyze(diffOf([]), {}, { config }), /config\.weights.*large-diff/);
+  }
+});
+
 test('a small, tested, documented change scores low', () => {
   const brief = analyze(parseUnifiedDiff(fixture('clean.diff')), {
     title: 'feat: format kilobytes',

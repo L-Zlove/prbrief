@@ -5,4 +5,4 @@ export { renderMarkdown, renderJson, parseComment, COMMENT_MARKER } from './rend
 export { parsePrRef, fetchPullRequest, upsertComment, GitHubError } from './github.ts';
 export { gitDiff, GitError } from './git.ts';
 export { VERSION, TOOL_NAME } from './version.ts';
-export type { AnalyzeOptions, Brief, Category, CategoryStat, Diff, FileChange, FileStatus, Finding, FindingSummary, PrMeta, RiskDelta, RiskLevel, RiskSnapshot, RuleContribution, Severity, } from './types.ts';
+export type { AnalyzeOptions, Brief, Category, CategoryStat, Config, Diff, FileChange, FileStatus, Finding, FindingSummary, PrMeta, RiskDelta, RiskLevel, RiskSnapshot, RuleContribution, Severity, } from './types.ts';

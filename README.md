@@ -184,6 +184,28 @@ Run `prbrief --staged --explain` to see the **Score breakdown** table. It lists 
 
 Adding a rule means adding a function to `RULES` in [`src/analyze.ts`](src/analyze.ts) and a test in [`test/analyze.test.ts`](test/analyze.test.ts). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Configuration
+
+Add an optional `.prbriefrc.json` at the root of the current Git checkout. For example, a project that commits its build output can skip that finding and give large diffs a fixed weight.
+
+```json
+{
+  "disable": ["generated-committed", "manifest-without-lockfile"],
+  "weights": { "large-diff": 4 },
+  "failOn": "elevated"
+}
+```
+
+The CLI looks in the current directory outside a Git checkout. Pass `--config <path>` to use a different file, relative to the working directory or absolute. This replaces the default file. Missing explicit files, invalid settings and unknown rule IDs exit with code 2.
+
+All fields are optional.
+
+- `disable` removes the listed rules from findings, scoring and the checklist. They appear as skipped in `--explain`.
+- `weights` sets a fixed integer from 0 to 100 for each listed ID, overriding any scaling. A weight of 0 keeps an informational finding. `possible-secret` always contributes at least 30 points when triggered unless explicitly disabled.
+- `failOn` sets the minimum risk level for exit code 1. Choose `low`, `moderate`, `elevated`, `high` or `never` (default). An explicit `--fail-on` takes precedence, including `--fail-on never`.
+
+With a config file, `--format json` includes a `config` object with the disabled IDs, effective weight overrides and final exit threshold. Unlisted rules keep their built-in weights. Without a file, the JSON shape is unchanged.
+
 ## CLI reference
 
 ```
@@ -200,7 +222,8 @@ Output
   --format <fmt>      markdown (default) or json
   --explain           Show each rule's weight, points and reason
   --output <file>     Also write the brief to a file
-  --fail-on <level>   Exit 1 when risk is at least: low | moderate | elevated | high
+  --config <path>     Read JSON settings instead of the repository's .prbriefrc.json
+  --fail-on <level>   Exit 1 at or above low | moderate | elevated | high (never to disable)
   --comment           Post/update the sticky comment (needs --pr and a token)
   --github-output     Append risk-level, risk-score, findings-count to $GITHUB_OUTPUT
 
@@ -225,6 +248,8 @@ console.log(renderMarkdown(brief));
 
 `brief` is plain JSON — see the `Brief` type in [`src/types.ts`](src/types.ts).
 
+Pass settings directly with `analyze(diff, meta, { config })`. The library does no file discovery.
+
 ## Design principles
 
 1. **Deterministic.** Same diff in, same brief out. No model, no sampling, no drift.
@@ -242,7 +267,7 @@ console.log(renderMarkdown(brief));
 
 ## Roadmap
 
-- [ ] Configuration file (`.prbriefrc`) to tune weights and disable rules
+- [x] Configuration file (`.prbriefrc.json`) to tune weights and disable rules
 - [ ] More ecosystems: `Gemfile`, `pom.xml`, `build.gradle`, `pubspec.yaml`
 - [x] Baseline comparison: show what changed in risk since the last push
 - [ ] Localization (zh-CN first)

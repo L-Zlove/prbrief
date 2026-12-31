@@ -1,4 +1,5 @@
 import { addedLines } from './parse.js';
+import { resolveConfig } from './config.js';
 import { basename, classify, extension, isManifest } from './classify.js';
 import { TOOL_NAME, VERSION } from './version.js';
 const CATEGORY_ORDER = [
@@ -655,12 +656,19 @@ export function analyze(diff, meta = {}, options = {}) {
     };
     const all = [];
     const explain = options.explain ? [] : undefined;
-    for (const rule of RULES) {
-        for (const { id, weight, reason, finding } of rule(ctx)) {
-            if (finding)
-                all.push(finding);
-            explain?.push({ id, triggered: !!finding, weight, points: finding ? weight : 0, reason });
+    const results = RULES.flatMap((rule) => rule(ctx));
+    const config = options.config === undefined ? undefined : resolveConfig(options.config, results);
+    for (const result of results) {
+        const { id, reason, finding } = result;
+        const weight = config?.weights[id] ?? result.weight;
+        if (config?.disable.includes(id)) {
+            explain?.push({ id, triggered: false, weight, points: 0, reason: 'Disabled by configuration.' });
+            continue;
         }
+        if (finding) {
+            all.push(weight === finding.weight ? finding : { ...finding, weight, severity: severityFor(weight) });
+        }
+        explain?.push({ id, triggered: !!finding, weight, points: finding ? weight : 0, reason });
     }
     all.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
     explain?.sort((a, b) => Number(b.triggered) - Number(a.triggered) || b.points - a.points || a.id.localeCompare(b.id));
@@ -680,6 +688,7 @@ export function analyze(diff, meta = {}, options = {}) {
         breakdown: buildBreakdown(ctx),
         risk: { score, level: riskLevel(score) },
         findings,
+        ...(config && { config }),
         ...(explain && { explain }),
         checklist: buildChecklist(ctx, all),
     };

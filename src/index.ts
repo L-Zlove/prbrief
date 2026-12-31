@@ -10,6 +10,7 @@ export type {
   Brief,
   Category,
   CategoryStat,
+  Config,
   Diff,
   FileChange,
   FileStatus,

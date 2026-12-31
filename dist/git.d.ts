@@ -11,6 +11,8 @@ export interface LocalDiffOptions {
 export declare class GitError extends Error {
     constructor(message: string);
 }
+/** File and stdin input also work outside a Git checkout. */
+export declare function gitRoot(cwd: string): string | undefined;
 export declare function assertGitRepo(cwd: string): void;
 /** Returns a unified diff produced by git, ready for `parseUnifiedDiff`. */
 export declare function gitDiff(options?: LocalDiffOptions): string;
