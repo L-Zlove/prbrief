@@ -220,6 +220,7 @@ Input (default: working tree diff of the current repo)
 
 Output
   --format <fmt>      markdown (default) or json
+  --lang <lang>       en (default) or zh-CN for Markdown output
   --explain           Show each rule's weight, points and reason
   --output <file>     Also write the brief to a file
   --config <path>     Read JSON settings instead of the repository's .prbriefrc.json
@@ -231,6 +232,11 @@ Other
   -h, --help          Show help
   -v, --version       Print the version
 ```
+
+Use `prbrief --diff changes.diff --lang zh-CN` for Simplified Chinese Markdown,
+including sticky comments. English is the default regardless of the system locale.
+JSON, rule IDs, categories, weights and exit thresholds stay unchanged.
+Library users can call `renderMarkdown(brief, { lang: 'zh-CN' })`.
 
 Exit codes: `0` ok, `1` `--fail-on` threshold met, `2` usage or runtime error.
 

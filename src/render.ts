@@ -1,7 +1,10 @@
-import type { Brief, Finding, FindingSummary, RiskSnapshot } from './types.ts';
+import type { Brief, Finding, FindingSummary, RiskLevel, RiskSnapshot } from './types.ts';
+import { zhChecklist, zhFinding, zhReason } from './zh.ts';
 
 export const COMMENT_MARKER = '<!-- prbrief:comment -->';
 const NO_FINDINGS = 'No findings — the diff is small, scoped, and covered.';
+const ZH_NO_FINDINGS = '没有发现问题 — 差异较小、范围集中且有覆盖。';
+const ZH_RISK: Record<RiskLevel, string> = { low: '低', moderate: '中等', elevated: '较高', high: '高' };
 
 // Pre-delta comments only showed titles. Keep their identifiers and fixed weights
 // here so that upgrading can compare against the last published brief.
@@ -31,14 +34,22 @@ const LEGACY_FINDINGS = new Map<string, FindingSummary>([
 /** Read only the risk line and displayed findings, never a previous delta. */
 export function parseComment(body?: string): RiskSnapshot | undefined {
   const text = body?.replace(/\r\n/g, '\n');
-  if (!text?.startsWith(`${COMMENT_MARKER}\n\n## PR review brief\n\n`)) return;
-  const match = /^\*\*Risk: (low|moderate|elevated|high) \((\d{1,3})\/100\)\*\*/m.exec(text);
+  if (!text) return;
+  const zh = text.startsWith(`${COMMENT_MARKER}\n\n## PR 审查简报\n\n`);
+  if (!zh && !text.startsWith(`${COMMENT_MARKER}\n\n## PR review brief\n\n`)) return;
+  const match = (zh
+    ? /^\*\*风险：(低|中等|较高|高) \((\d{1,3})\/100\)\*\*/m
+    : /^\*\*Risk: (low|moderate|elevated|high) \((\d{1,3})\/100\)\*\*/m).exec(text);
   if (!match || Number(match[2]) > 100) return;
-  const risk = { level: match[1] as Brief['risk']['level'], score: Number(match[2]) };
-  const section = /\n### Findings\n\n([\s\S]+?)\n\n/.exec(text)?.[1];
+  const level = zh
+    ? (Object.keys(ZH_RISK) as RiskLevel[]).find((value) => ZH_RISK[value] === match[1])
+    : match[1] as RiskLevel;
+  if (!level) return;
+  const risk = { level, score: Number(match[2]) };
+  const section = (zh ? /\n### 发现\n\n([\s\S]+?)\n\n/ : /\n### Findings\n\n([\s\S]+?)\n\n/).exec(text)?.[1];
   if (!section) return;
   const findings: FindingSummary[] = [];
-  if (section === NO_FINDINGS) return { risk, findings };
+  if (section === (zh ? ZH_NO_FINDINGS : NO_FINDINGS)) return { risk, findings };
 
   // An older --explain table also records variable weights. Only use rows
   // matching visible findings, as the table ignores the findings limit.
@@ -48,10 +59,13 @@ export function parseComment(body?: string): RiskSnapshot | undefined {
   }
   for (const line of section.split('\n')) {
     if (line.startsWith('  ')) continue;
-    const title = /^- (?:\*\*\[high\]\*\*|\*\*medium\*\*|low|info) — (.+)$/.exec(line)?.[1];
+    const title = (zh
+      ? /^- (?:\*\*\[高\]\*\*|\*\*中\*\*|低|信息) — (.+)$/
+      : /^- (?:\*\*\[high\]\*\*|\*\*medium\*\*|low|info) — (.+)$/).exec(line)?.[1];
     if (!title) return;
     const tag = / <!-- prbrief:rule ([a-z0-9]+(?:-[a-z0-9]+)*) (\d{1,3}) -->$/.exec(title);
-    const finding = tag ? { id: tag[1]!, weight: Number(tag[2]) } : LEGACY_FINDINGS.get(title);
+    // Chinese comments were introduced together with stable rule markers.
+    const finding = tag ? { id: tag[1]!, weight: Number(tag[2]) } : zh ? undefined : LEGACY_FINDINGS.get(title);
     if (!finding || findings.some((f) => f.id === finding.id)) return;
     const weight = finding.weight ?? weights.get(finding.id);
     findings.push(weight === undefined ? { id: finding.id } : { id: finding.id, weight });
@@ -72,37 +86,41 @@ function cell(text: string): string {
   return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
-function severityBadge(severity: Finding['severity']): string {
+function severityBadge(severity: Finding['severity'], zh: boolean): string {
   switch (severity) {
     case 'high':
-      return '**[high]**';
+      return zh ? '**[高]**' : '**[high]**';
     case 'medium':
-      return '**medium**';
+      return zh ? '**中**' : '**medium**';
     case 'low':
-      return 'low';
+      return zh ? '低' : 'low';
     default:
-      return 'info';
+      return zh ? '信息' : 'info';
   }
 }
 
-function renderFinding(finding: Finding, marker = false): string[] {
+function renderFinding(finding: Finding, marker = false, zh = false): string[] {
   const out: string[] = [];
+  const displayed = zh ? zhFinding(finding) : finding;
   const tag = marker ? ` <!-- prbrief:rule ${finding.id} ${finding.weight} -->` : '';
-  out.push(`- ${severityBadge(finding.severity)} — ${finding.title}${tag}`);
-  out.push(`  ${finding.detail}`);
+  out.push(`- ${severityBadge(finding.severity, zh)} — ${displayed.title}${tag}`);
+  out.push(`  ${displayed.detail}`);
   if (finding.files && finding.files.length > 0) {
     const shown = finding.files.slice(0, 6).map(code).join(', ');
-    const more = finding.files.length > 6 ? ` and ${finding.files.length - 6} more` : '';
-    out.push(`  Files: ${shown}${more}`);
+    const more = finding.files.length > 6
+      ? (zh ? ` 等另外 ${finding.files.length - 6} 个` : ` and ${finding.files.length - 6} more`)
+      : '';
+    out.push(`  ${zh ? '文件：' : 'Files: '}${shown}${more}`);
   }
   return out;
 }
 
-export function renderMarkdown(brief: Brief, options: { marker?: boolean } = {}): string {
+export function renderMarkdown(brief: Brief, options: { marker?: boolean; lang?: 'en' | 'zh-CN' } = {}): string {
+  const zh = options.lang === 'zh-CN';
   const lines: string[] = [];
   if (options.marker) lines.push(COMMENT_MARKER, '');
 
-  lines.push('## PR review brief', '');
+  lines.push(zh ? '## PR 审查简报' : '## PR review brief', '');
 
   const title = brief.meta.title?.trim();
   const ref = brief.meta.repository && brief.meta.number
@@ -120,29 +138,35 @@ export function renderMarkdown(brief: Brief, options: { marker?: boolean } = {})
   const who: string[] = [];
   if (brief.meta.author) who.push(`@${brief.meta.author.replace(/^@/, '')}`);
   if (brief.meta.baseRef && brief.meta.headRef) who.push(`${brief.meta.baseRef} ← ${brief.meta.headRef}`);
-  if (brief.meta.commits !== undefined) who.push(`${brief.meta.commits} commit${brief.meta.commits === 1 ? '' : 's'}`);
+  if (brief.meta.commits !== undefined) who.push(zh
+    ? `${brief.meta.commits} 次提交`
+    : `${brief.meta.commits} commit${brief.meta.commits === 1 ? '' : 's'}`);
   if (who.length > 0) lines.push(who.join(' · '), '');
 
   const { stats, risk, delta } = brief;
+  const riskLabel = zh ? ZH_RISK[risk.level] : risk.level;
   let change = '';
   if (delta) {
     const points = risk.score - delta.previousScore;
     const arrow = points > 0 ? '↑ +' : points < 0 ? '↓ ' : '→ ';
-    const level = risk.level !== delta.previousLevel ? ` (was ${delta.previousLevel})` : '';
-    change = ` ${arrow}${points} since last review${level}`;
+    const level = risk.level !== delta.previousLevel
+      ? (zh ? `（原为${ZH_RISK[delta.previousLevel]}）` : ` (was ${delta.previousLevel})`)
+      : '';
+    change = zh ? ` ${arrow}${points}（较上次审查）${level}` : ` ${arrow}${points} since last review${level}`;
   }
-  lines.push(
-    `**Risk: ${risk.level} (${risk.score}/100)**${change} · +${stats.additions} −${stats.deletions} across ${stats.files} file${stats.files === 1 ? '' : 's'}`,
+  lines.push(zh
+    ? `**风险：${riskLabel} (${risk.score}/100)**${change} · +${stats.additions} −${stats.deletions}，共 ${stats.files} 个文件`
+    : `**Risk: ${risk.level} (${risk.score}/100)**${change} · +${stats.additions} −${stats.deletions} across ${stats.files} file${stats.files === 1 ? '' : 's'}`,
   );
   lines.push('');
   if (delta && (delta.newFindings.length || delta.resolvedFindings.length)) {
-    if (delta.newFindings.length) lines.push(`- new: ${formatChanges(delta.newFindings, '+')}`);
-    if (delta.resolvedFindings.length) lines.push(`- gone: ${formatChanges(delta.resolvedFindings, '-')}`);
+    if (delta.newFindings.length) lines.push(`- ${zh ? '新增' : 'new'}: ${formatChanges(delta.newFindings, '+')}`);
+    if (delta.resolvedFindings.length) lines.push(`- ${zh ? '已解决' : 'gone'}: ${formatChanges(delta.resolvedFindings, '-')}`);
     lines.push('');
   }
 
   if (brief.breakdown.length > 0) {
-    lines.push('| Area | Files | + | − |', '| --- | ---: | ---: | ---: |');
+    lines.push(zh ? '| 类别 | 文件 | + | − |' : '| Area | Files | + | − |', '| --- | ---: | ---: | ---: |');
     for (const row of brief.breakdown) {
       lines.push(`| ${row.category} | ${row.files} | ${row.additions} | ${row.deletions} |`);
     }
@@ -150,38 +174,40 @@ export function renderMarkdown(brief: Brief, options: { marker?: boolean } = {})
   }
 
   if (brief.explain) {
-    lines.push('### Score breakdown', '');
-    lines.push('| Rule | Status | Weight | Points | Reason |', '| --- | --- | ---: | ---: | --- |');
+    lines.push(zh ? '### 评分明细' : '### Score breakdown', '');
+    lines.push(zh ? '| 规则 | 状态 | 权重 | 得分 | 原因 |' : '| Rule | Status | Weight | Points | Reason |', '| --- | --- | ---: | ---: | --- |');
     let total = 0;
     for (const { id, triggered, weight, points, reason } of brief.explain) {
-      const status = triggered ? 'Triggered' : 'Skipped';
+      const status = triggered ? (zh ? '触发' : 'Triggered') : (zh ? '跳过' : 'Skipped');
       // A reason may contain a repository path with Markdown punctuation.
-      const why = cell(reason.replace(/[\\`*_[\]<>]/g, '\\$&'));
+      const why = cell((zh ? zhReason(reason) : reason).replace(/[\\`*_[\]<>]/g, '\\$&'));
       lines.push(`| ${code(id)} | ${status} | ${weight} | ${triggered ? '+' : ''}${points} | ${why} |`);
       total += points;
     }
-    const cap = total > risk.score ? ` (capped from ${total})` : '';
-    lines.push('', `**Total = ${risk.score} ${risk.level}**${cap}`, '');
+    const cap = total > risk.score ? (zh ? `（原始合计 ${total} 分，已封顶）` : ` (capped from ${total})`) : '';
+    lines.push('', zh ? `**总分 = ${risk.score} ${riskLabel}**${cap}` : `**Total = ${risk.score} ${risk.level}**${cap}`, '');
   }
 
+  const findingsHeading = zh ? '### 发现' : '### Findings';
   if (brief.findings.length > 0) {
-    lines.push('### Findings', '');
+    lines.push(findingsHeading, '');
     for (const finding of brief.findings) {
-      lines.push(...renderFinding(finding, options.marker));
+      lines.push(...renderFinding(finding, options.marker, zh));
     }
     lines.push('');
   } else {
-    lines.push('### Findings', '', NO_FINDINGS, '');
+    lines.push(findingsHeading, '', zh ? ZH_NO_FINDINGS : NO_FINDINGS, '');
   }
 
   if (brief.checklist.length > 0) {
-    lines.push('### Review checklist', '');
-    for (const item of brief.checklist) lines.push(`- [ ] ${cell(item)}`);
+    lines.push(zh ? '### 审查清单' : '### Review checklist', '');
+    for (const item of brief.checklist) lines.push(`- [ ] ${cell(zh ? zhChecklist(item) : item)}`);
     lines.push('');
   }
 
-  lines.push(
-    `<sub>Generated by ${brief.generatedBy} — deterministic heuristics, no LLM, no network. ` +
+  lines.push(zh
+    ? `<sub>由 ${brief.generatedBy} 生成 — 确定性启发式规则，无需大模型或网络。仅供参考：低分不代表批准。</sub>`
+    : `<sub>Generated by ${brief.generatedBy} — deterministic heuristics, no LLM, no network. ` +
       'Advisory only: a low score is not an approval.</sub>',
   );
 

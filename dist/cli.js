@@ -22,6 +22,7 @@ Input (pick one; defaults to the working tree diff of the current git repo)
 
 Output
   --format <fmt>      markdown (default) or json
+  --lang <lang>       en (default) or zh-CN for Markdown output
   --explain           Show each rule's weight, points and reason
   --output <file>     Write the brief to a file as well as stdout
   --config <path>     Read JSON settings instead of the repository's .prbriefrc.json
@@ -48,6 +49,7 @@ function parseArgs(argv) {
     const args = {
         staged: false,
         format: 'markdown',
+        lang: 'en',
         explain: false,
         comment: false,
         githubOutput: false,
@@ -99,6 +101,18 @@ function parseArgs(argv) {
                     throw new Error(`Unknown format "${value}" (expected markdown or json)`);
                 }
                 args.format = value;
+                break;
+            }
+            case '--lang': {
+                const value = takeValue(flag, inline, next);
+                if (inline === undefined)
+                    i += 1;
+                if (!value || value.startsWith('-'))
+                    throw new Error('Missing value for --lang');
+                if (value !== 'en' && value !== 'zh-CN') {
+                    throw new Error(`Unknown --lang value "${value}" (expected en or zh-CN)`);
+                }
+                args.lang = value;
                 break;
             }
             case '--output':
@@ -214,7 +228,7 @@ async function main(argv) {
         appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`, 'utf8');
     }
     function writeBrief() {
-        const rendered = args.format === 'json' ? renderJson(brief) : renderMarkdown(brief);
+        const rendered = args.format === 'json' ? renderJson(brief) : renderMarkdown(brief, { lang: args.lang });
         if (args.output)
             writeFileSync(args.output, rendered, 'utf8');
         process.stdout.write(rendered);
@@ -228,7 +242,7 @@ async function main(argv) {
                 brief.delta = diffBriefs(previous, brief);
             rendered = true;
             writeBrief();
-            return renderMarkdown(brief, { marker: true });
+            return renderMarkdown(brief, { marker: true, lang: args.lang });
         };
         try {
             const action = await upsertComment(ref, token, body, COMMENT_MARKER);
