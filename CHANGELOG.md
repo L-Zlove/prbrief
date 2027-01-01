@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Render Markdown briefs and sticky comments in Simplified Chinese with `--lang zh-CN`. English remains the default.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

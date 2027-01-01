@@ -4,5 +4,6 @@ export declare const COMMENT_MARKER = "<!-- prbrief:comment -->";
 export declare function parseComment(body?: string): RiskSnapshot | undefined;
 export declare function renderMarkdown(brief: Brief, options?: {
     marker?: boolean;
+    lang?: 'en' | 'zh-CN';
 }): string;
 export declare function renderJson(brief: Brief): string;
